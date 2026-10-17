@@ -15,6 +15,8 @@
 //! options in both directions, so `de:ad:be:ef` survives a round trip.
 
 const std = @import("std");
+const bridge = @import("c.zig");
+const c = bridge.api;
 const testing = std.testing;
 const Allocator = std.mem.Allocator;
 
@@ -35,6 +37,10 @@ pub const Case = enum {
 /// The value of one hex digit, or null if `char` is not one. Accepts either
 /// case.
 pub fn digitValue(char: u8) ?u4 {
+    if (!@inComptime()) {
+        const n = c.fxe_hex_digit_value(char);
+        return if (n < 0) null else @intCast(n);
+    }
     return switch (char) {
         '0'...'9' => @intCast(char - '0'),
         'a'...'f' => @intCast(char - 'a' + 10),
@@ -45,6 +51,7 @@ pub fn digitValue(char: u8) ?u4 {
 
 /// The character for one hex digit.
 pub fn digitChar(value: u4, case: Case) u8 {
+    if (!@inComptime()) return c.fxe_hex_digit_char(value, @intFromBool(case == .upper));
     return case.digits()[value];
 }
 
@@ -66,6 +73,12 @@ pub const EncodeError = error{
 
 /// Exactly how many bytes `encode` writes for `source_len` bytes of input.
 pub fn encodedLen(source_len: usize, options: EncodeOptions) usize {
+    if (!@inComptime()) {
+        const opts = bridge.hexEncode(options);
+        var n: usize = 0;
+        if (c.fxe_hex_encoded_len(source_len, &opts, &n) != 0) @panic("encoded size overflow");
+        return n;
+    }
     if (source_len == 0) return 0;
     return source_len * 2 + (source_len - 1) * options.separator.len;
 }
@@ -104,6 +117,7 @@ pub fn encodeWriter(
 /// The one encoding routine. `out` is anything with `writeByte` and
 /// `writeAll`: a `sink.Buffer`, a `sink.Counter`, or a `std.Io.Writer`.
 fn encodeInto(out: anytype, bytes: []const u8, options: EncodeOptions) !void {
+    if (!@inComptime()) return bridge.stream(out, bytes, bridge.hexEncode(options), c.fxe_hex_encode_writer);
     const digits = options.case.digits();
     for (bytes, 0..) |byte, i| {
         if (i != 0) try out.writeAll(options.separator);
@@ -143,6 +157,16 @@ fn skippable(char: u8, options: DecodeOptions) bool {
 /// Exactly how many bytes `decode` will write, validating `text` on the way.
 /// Fails with the same errors `decode` would.
 pub fn decodedLen(text: []const u8, options: DecodeOptions) DecodeError!usize {
+    if (!@inComptime()) {
+        const opts = bridge.hexDecode(options);
+        var n: usize = 0;
+        switch (c.fxe_hex_decoded_len(text.ptr, text.len, &opts, &n)) {
+            0 => return n,
+            2 => return error.InvalidCharacter,
+            6 => return error.OddLength,
+            else => unreachable,
+        }
+    }
     var digits: usize = 0;
     for (text) |char| {
         if (skippable(char, options)) continue;
@@ -197,6 +221,23 @@ pub fn decodeFixed(
 /// The one decoding routine. `out` is anything with `writeByte` and
 /// `writeAll`; see `sink`.
 fn decodeInto(out: anytype, text: []const u8, options: DecodeOptions) !void {
+    if (!@inComptime()) {
+        const opts = bridge.hexDecode(options);
+        var n: usize = 0;
+        const status = if (@TypeOf(out.*) == sink.Counter)
+            c.fxe_hex_decoded_len(text.ptr, text.len, &opts, &n)
+        else
+            c.fxe_hex_decode(out.out.ptr, out.out.len, text.ptr, text.len, &opts, &n);
+        out.len = n;
+        // This module exposes only the errors belonging to its codec.
+        switch (status) {
+            0 => return,
+            1 => return error.NoSpaceLeft,
+            2 => return error.InvalidCharacter,
+            6 => return error.OddLength,
+            else => unreachable,
+        }
+    }
     var high: ?u4 = null;
     for (text) |char| {
         if (skippable(char, options)) continue;
@@ -236,6 +277,7 @@ pub const DumpOptions = struct {
 ///
 /// Every line ends in `\n`, including the last.
 pub fn dump(w: *std.Io.Writer, bytes: []const u8, options: DumpOptions) std.Io.Writer.Error!void {
+    if (!@inComptime()) return bridge.stream(w, bytes, bridge.dumpOptions(options), c.fxe_hex_dump_writer);
     std.debug.assert(options.columns != 0);
     const digits = options.case.digits();
 

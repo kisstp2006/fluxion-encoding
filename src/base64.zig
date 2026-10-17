@@ -17,6 +17,8 @@
 //! what someone else wrote.
 
 const std = @import("std");
+const bridge = @import("c.zig");
+const c = bridge.api;
 const testing = std.testing;
 const Allocator = std.mem.Allocator;
 
@@ -70,6 +72,12 @@ pub const EncodeError = error{
 
 /// Exactly how many bytes `encode` writes for `source_len` bytes of input.
 pub fn encodedLen(source_len: usize, options: EncodeOptions) usize {
+    if (!@inComptime()) {
+        const opts = bridge.base64Encode(options);
+        var n: usize = 0;
+        if (c.fxe_base64_encoded_len(source_len, &opts, &n) != 0) @panic("encoded size overflow");
+        return n;
+    }
     const remainder = source_len % 3;
     var n = source_len / 3 * 4;
     if (remainder != 0) n += if (options.padding) 4 else remainder + 1;
@@ -124,6 +132,7 @@ fn emit(out: anytype, column: *usize, options: EncodeOptions, char: u8) !void {
 /// The one encoding routine. `out` is anything with `writeByte` and
 /// `writeAll`: a `sink.Buffer`, a `sink.Counter`, or a `std.Io.Writer`.
 fn encodeInto(out: anytype, bytes: []const u8, options: EncodeOptions) !void {
+    if (!@inComptime()) return bridge.stream(out, bytes, bridge.base64Encode(options), c.fxe_base64_encode_writer);
     const chars = options.alphabet.chars();
     var column: usize = 0;
 
@@ -285,6 +294,25 @@ fn flush(out: anytype, group: [4]u8, count: usize, canonical: bool) !void {
 /// The one decoding routine. `out` is anything with `writeByte` and
 /// `writeAll`; see `sink`.
 fn decodeInto(out: anytype, text: []const u8, options: DecodeOptions) !void {
+    if (!@inComptime()) {
+        const opts = bridge.base64Decode(options);
+        var n: usize = 0;
+        const status = if (@TypeOf(out.*) == sink.Counter)
+            c.fxe_base64_decoded_len(text.ptr, text.len, &opts, &n)
+        else
+            c.fxe_base64_decode(out.out.ptr, out.out.len, text.ptr, text.len, &opts, &n);
+        out.len = n;
+        // This module exposes only the errors belonging to its codec.
+        switch (status) {
+            0 => return,
+            1 => return error.NoSpaceLeft,
+            2 => return error.InvalidCharacter,
+            3 => return error.InvalidPadding,
+            4 => return error.Truncated,
+            5 => return error.NonCanonical,
+            else => unreachable,
+        }
+    }
     const table = tableFor(options.alphabet);
 
     var group: [4]u8 = undefined;
@@ -326,6 +354,7 @@ fn decodeInto(out: anytype, text: []const u8, options: DecodeOptions) !void {
         }
     }
 
+    if (pad != 0) return error.InvalidPadding;
     if (count == 0) return;
     if (count == 1) return error.Truncated;
     if (options.padding == .require) return error.InvalidPadding;

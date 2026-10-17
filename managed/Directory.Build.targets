@@ -1,0 +1,3 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)Fluxion.Encoding/buildTransitive/Fluxion.Encoding.targets" />
+</Project>

@@ -14,6 +14,8 @@
 //! and a width, `save` and `restore` back out of a reading. Nothing allocates.
 
 const std = @import("std");
+const bridge = @import("c.zig");
+const c = bridge.api;
 const testing = std.testing;
 
 pub const ReadError = error{
@@ -28,12 +30,13 @@ pub const WriteError = error{
 
 /// Bytes needed to hold `bit_count` bits.
 pub fn byteLen(bit_count: usize) usize {
-    return (bit_count + 7) / 8;
+    return bit_count / 8 + @intFromBool(bit_count % 8 != 0);
 }
 
 /// How many bits it takes to hold every value from `0` to `max_value`. Zero
 /// still costs one bit, since a field has to be written to be read back.
 pub fn needed(max_value: u64) u16 {
+    if (!@inComptime()) return @intCast(c.fxe_bits_needed(max_value));
     return if (max_value == 0) 1 else 64 - @clz(max_value);
 }
 
@@ -108,6 +111,10 @@ pub const Writer = struct {
         if (self.remaining() < count) return error.NoSpaceLeft;
 
         const raw = toRaw(T, value);
+        if (!@inComptime()) {
+            if (c.fxe_bits_write(self.bytes.ptr, self.bytes.len, &self.bit, raw, count) != 0) unreachable;
+            return;
+        }
         var left = count;
         while (left > 0) {
             const index = self.bit / 8;
@@ -221,6 +228,10 @@ pub const Reader = struct {
         if (self.remaining() < count) return error.UnexpectedEnd;
 
         var raw: u64 = 0;
+        if (!@inComptime()) {
+            if (c.fxe_bits_read(self.bytes.ptr, self.bytes.len, &self.bit, count, &raw) != 0) unreachable;
+            return fromRaw(T, raw);
+        }
         var left = count;
         while (left > 0) {
             const index = self.bit / 8;

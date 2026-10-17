@@ -15,6 +15,8 @@
 //! have `takeVarint` and `putVarint` built on this.
 
 const std = @import("std");
+const bridge = @import("c.zig");
+const c = bridge.api;
 const testing = std.testing;
 
 pub const WriteError = error{
@@ -37,6 +39,25 @@ pub fn Decoded(comptime T: type) type {
     };
 }
 
+fn rawBytes(comptime T: type, value: T) [(@typeInfo(T).int.bits + 7) / 8]u8 {
+    const U = Unsigned(T);
+    var raw: U = @bitCast(value);
+    var out: [(@typeInfo(T).int.bits + 7) / 8]u8 = undefined;
+    for (&out) |*b| {
+        b.* = @truncate(raw);
+        if (@bitSizeOf(T) > 8) raw >>= 8 else raw = 0;
+    }
+    return out;
+}
+
+fn fromBytes(comptime T: type, raw: anytype) T {
+    var value: T = 0;
+    for (raw, 0..) |b, i| {
+        if (@bitSizeOf(T) < 8) value = @truncate(b) else value |= @as(T, b) << @intCast(i * 8);
+    }
+    return value;
+}
+
 fn Unsigned(comptime T: type) type {
     return std.meta.Int(.unsigned, @typeInfo(T).int.bits);
 }
@@ -49,6 +70,12 @@ pub fn maxLen(comptime T: type) usize {
 /// Fold a signed value onto an unsigned one so that small magnitudes stay
 /// small: `0, -1, 1, -2, 2` become `0, 1, 2, 3, 4`.
 pub fn zigzag(comptime T: type, value: T) Unsigned(T) {
+    if (!@inComptime()) {
+        const raw = rawBytes(T, value);
+        var folded: [raw.len]u8 = undefined;
+        if (c.fxe_integer_fold(&folded, &raw, @bitSizeOf(T), 0) != 0) unreachable;
+        return fromBytes(Unsigned(T), folded);
+    }
     const U = Unsigned(T);
     const bits = @typeInfo(T).int.bits;
     const raw: U = @bitCast(value);
@@ -58,6 +85,12 @@ pub fn zigzag(comptime T: type, value: T) Unsigned(T) {
 
 /// The inverse of `zigzag`.
 pub fn unzigzag(comptime T: type, value: Unsigned(T)) T {
+    if (!@inComptime()) {
+        const raw = rawBytes(Unsigned(T), value);
+        var folded: [raw.len]u8 = undefined;
+        if (c.fxe_integer_fold(&folded, &raw, @bitSizeOf(T), 1) != 0) unreachable;
+        return @bitCast(fromBytes(Unsigned(T), folded));
+    }
     const U = Unsigned(T);
     // `-(value & 1)` is all-ones when the low bit says "negative".
     const sign: U = @bitCast(-@as(T, @bitCast(value & 1)));
@@ -66,6 +99,12 @@ pub fn unzigzag(comptime T: type, value: Unsigned(T)) T {
 
 /// Exactly how many bytes `encode` writes for `value`.
 pub fn encodedLen(comptime T: type, value: T) usize {
+    if (!@inComptime()) {
+        const raw = rawBytes(T, value);
+        var n: usize = 0;
+        if (c.fxe_varint_encoded_len(&raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), &n) != 0) unreachable;
+        return n;
+    }
     var rest = if (@typeInfo(T).int.signedness == .signed)
         zigzag(T, value)
     else
@@ -77,6 +116,15 @@ pub fn encodedLen(comptime T: type, value: T) usize {
 
 /// Encode `value` into the front of `out`, returning how many bytes it took.
 pub fn encode(comptime T: type, out: []u8, value: T) WriteError!usize {
+    if (!@inComptime()) {
+        const raw = rawBytes(T, value);
+        var n: usize = 0;
+        switch (c.fxe_varint_encode(out.ptr, out.len, &raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), &n)) {
+            0 => return n,
+            1 => return error.NoSpaceLeft,
+            else => unreachable,
+        }
+    }
     var rest = if (@typeInfo(T).int.signedness == .signed)
         zigzag(T, value)
     else
@@ -102,6 +150,23 @@ pub fn encode(comptime T: type, out: []u8, value: T) WriteError!usize {
 /// decodes to the value it spells, the way Protocol Buffers reads it. Only
 /// bits that would not fit in `T` are an error.
 pub fn decode(comptime T: type, bytes: []const u8) ReadError!Decoded(T) {
+    if (!@inComptime()) {
+        var raw: [(@bitSizeOf(T) + 7) / 8]u8 = undefined;
+        var n: usize = 0;
+        switch (c.fxe_varint_decode(&raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), bytes.ptr, bytes.len, &n)) {
+            0 => {},
+            7 => return error.UnexpectedEnd,
+            8 => return error.Overflow,
+            else => unreachable,
+        }
+        var value: Unsigned(T) = 0;
+        for (raw, 0..) |b, i| {
+            if (@bitSizeOf(T) < 8) {
+                value = @truncate(b);
+            } else value |= @as(Unsigned(T), b) << @intCast(i * 8);
+        }
+        return .{ .value = @bitCast(value), .len = n };
+    }
     const U = Unsigned(T);
     const bits = @typeInfo(T).int.bits;
 
@@ -135,6 +200,11 @@ pub fn decode(comptime T: type, bytes: []const u8) ReadError!Decoded(T) {
 /// How many bytes the varint at the front of `bytes` occupies, without
 /// decoding it. Cheaper than `decode` when you only mean to step over it.
 pub fn len(bytes: []const u8) ReadError!usize {
+    if (!@inComptime()) {
+        var n: usize = 0;
+        if (c.fxe_varint_len(bytes.ptr, bytes.len, &n) != 0) return error.UnexpectedEnd;
+        return n;
+    }
     for (bytes, 0..) |byte, i| {
         if (byte & 0x80 == 0) return i + 1;
     }

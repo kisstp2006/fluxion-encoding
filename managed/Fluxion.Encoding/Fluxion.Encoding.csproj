@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>Fluxion.Encoding</PackageId>
+    <Version>0.1.0</Version>
+    <Description>C# API for the Fluxion Encoding C implementation, built with Zig.</Description>
+    <FluxionEncodingRuntimeDir Condition="'$(FluxionEncodingRuntimeDir)' == ''">$(MSBuildThisFileDirectory)../../zig-out/runtimes</FluxionEncodingRuntimeDir>
+    <FluxionEncodingBrowserObject Condition="'$(FluxionEncodingBrowserObject)' == ''">$(MSBuildThisFileDirectory)../../zig-out/browser-wasm/fluxion_encoding.o</FluxionEncodingBrowserObject>
+    <FluxionEncodingNativeDir Condition="'$(FluxionEncodingNativeDir)' == '' and '$(RuntimeIdentifier)' != '' and Exists('$(FluxionEncodingRuntimeDir)/$(RuntimeIdentifier)/native')">$(FluxionEncodingRuntimeDir)/$(RuntimeIdentifier)/native</FluxionEncodingNativeDir>
+    <FluxionEncodingNativeDir Condition="'$(FluxionEncodingNativeDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)../../zig-out/bin</FluxionEncodingNativeDir>
+    <FluxionEncodingNativeDir Condition="'$(FluxionEncodingNativeDir)' == ''">$(MSBuildThisFileDirectory)../../zig-out/lib</FluxionEncodingNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Condition="'$(RuntimeIdentifier)' != 'browser-wasm' and '$(TargetPlatformIdentifier)' != 'android'" Include="$(FluxionEncodingNativeDir)/*fluxion_encoding.so;$(FluxionEncodingNativeDir)/*fluxion_encoding.dylib;$(FluxionEncodingNativeDir)/*fluxion_encoding.dll"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="buildTransitive/Fluxion.Encoding.targets" Pack="true" PackagePath="buildTransitive/Fluxion.Encoding.targets" />
+    <None Include="$(FluxionEncodingRuntimeDir)/**/*" Pack="true" PackagePath="runtimes/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="$(FluxionEncodingBrowserObject)" Pack="true" PackagePath="runtimes/browser-wasm/native/fluxion_encoding.o" Condition="Exists('$(FluxionEncodingBrowserObject)')" />
+  </ItemGroup>
+</Project>

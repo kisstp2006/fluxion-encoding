@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <FluxionEncodingRuntimeDir Condition="'$(FluxionEncodingRuntimeDir)' == '' and Exists('$(MSBuildThisFileDirectory)../runtimes')">$(MSBuildThisFileDirectory)../runtimes</FluxionEncodingRuntimeDir>
+    <FluxionEncodingRuntimeDir Condition="'$(FluxionEncodingRuntimeDir)' == ''">$(MSBuildThisFileDirectory)../../../zig-out/runtimes</FluxionEncodingRuntimeDir>
+    <FluxionEncodingBrowserObject Condition="'$(FluxionEncodingBrowserObject)' == '' and Exists('$(FluxionEncodingRuntimeDir)/browser-wasm/native/fluxion_encoding.o')">$(FluxionEncodingRuntimeDir)/browser-wasm/native/fluxion_encoding.o</FluxionEncodingBrowserObject>
+    <FluxionEncodingBrowserObject Condition="'$(FluxionEncodingBrowserObject)' == ''">$(MSBuildThisFileDirectory)../../../zig-out/browser-wasm/fluxion_encoding.o</FluxionEncodingBrowserObject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <NativeFileReference Include="$(FluxionEncodingBrowserObject)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'android'">
+    <AndroidNativeLibrary Include="$(FluxionEncodingRuntimeDir)/android-arm64/native/libfluxion_encoding.so" Abi="arm64-v8a" Condition="Exists('$(FluxionEncodingRuntimeDir)/android-arm64/native/libfluxion_encoding.so')" />
+    <AndroidNativeLibrary Include="$(FluxionEncodingRuntimeDir)/android-arm/native/libfluxion_encoding.so" Abi="armeabi-v7a" Condition="Exists('$(FluxionEncodingRuntimeDir)/android-arm/native/libfluxion_encoding.so')" />
+    <AndroidNativeLibrary Include="$(FluxionEncodingRuntimeDir)/android-x64/native/libfluxion_encoding.so" Abi="x86_64" Condition="Exists('$(FluxionEncodingRuntimeDir)/android-x64/native/libfluxion_encoding.so')" />
+    <AndroidNativeLibrary Include="$(FluxionEncodingRuntimeDir)/android-x86/native/libfluxion_encoding.so" Abi="x86" Condition="Exists('$(FluxionEncodingRuntimeDir)/android-x86/native/libfluxion_encoding.so')" />
+  </ItemGroup>
+</Project>

@@ -20,6 +20,8 @@
 //! equality.
 
 const std = @import("std");
+const bridge = @import("c.zig");
+const c = bridge.api;
 const math = std.math;
 const testing = std.testing;
 
@@ -56,6 +58,11 @@ pub const Range = struct {
     /// The gap between one representable value and the next, which is also
     /// twice the worst-case error of a round trip.
     pub fn step(self: Range) f32 {
+        if (!@inComptime()) {
+            var r: f32 = 0;
+            if (c.fxe_range_step(self.min, self.max, self.bit_count, &r) != 0) unreachable;
+            return r;
+        }
         return (self.max - self.min) / @as(f32, @floatFromInt(self.top()));
     }
 
@@ -67,14 +74,26 @@ pub const Range = struct {
     /// Map `value` onto `bit_count` bits. Values outside the interval are
     /// clamped to its ends rather than wrapping.
     pub fn encode(self: Range, value: f32) u32 {
+        if (!@inComptime()) {
+            var r: u32 = 0;
+            if (c.fxe_range_encode(self.min, self.max, self.bit_count, value, &r) != 0) @panic("invalid quantization value");
+            return r;
+        }
         const clamped = math.clamp(value, self.min, self.max);
         const t = (clamped - self.min) / (self.max - self.min);
-        return @intFromFloat(@round(t * @as(f32, @floatFromInt(self.top()))));
+        const rounded = @round(t * @as(f32, @floatFromInt(self.top())));
+        if (rounded >= @as(f32, @floatFromInt(self.top()))) return self.top();
+        return @intFromFloat(rounded);
     }
 
     /// Map back. Values above `top` are clamped, so a corrupt packet lands
     /// inside the interval rather than outside it.
     pub fn decode(self: Range, quantized: u32) f32 {
+        if (!@inComptime()) {
+            var r: f32 = 0;
+            if (c.fxe_range_decode(self.min, self.max, self.bit_count, quantized, &r) != 0) unreachable;
+            return r;
+        }
         const q: f32 = @floatFromInt(@min(quantized, self.top()));
         return self.min + q / @as(f32, @floatFromInt(self.top())) * (self.max - self.min);
     }
@@ -135,6 +154,11 @@ pub const Angle = struct {
     }
 
     pub fn encode(self: Angle, radians: f32) u32 {
+        if (!@inComptime()) {
+            var r: u32 = 0;
+            if (c.fxe_angle_encode(self.bit_count, radians, &r) != 0) @panic("invalid angle");
+            return r;
+        }
         const levels_f: f32 = @floatFromInt(self.levels());
         const wrapped = @mod(radians, tau);
         const scaled = @round(wrapped / tau * levels_f);
@@ -143,6 +167,11 @@ pub const Angle = struct {
     }
 
     pub fn decode(self: Angle, quantized: u32) f32 {
+        if (!@inComptime()) {
+            var r: f32 = 0;
+            if (c.fxe_angle_decode(self.bit_count, quantized, &r) != 0) unreachable;
+            return r;
+        }
         const levels_f: f32 = @floatFromInt(self.levels());
         const q: f32 = @floatFromInt(@mod(quantized, self.levels()));
         return q / levels_f * tau;
@@ -192,6 +221,11 @@ pub const NormalCodec = struct {
 
     /// `v` must be a unit vector; a longer or shorter one is normalized first.
     pub fn encode(self: NormalCodec, v: [3]f32) Normal {
+        if (!@inComptime()) {
+            var r: [2]u32 = undefined;
+            if (c.fxe_normal_encode(self.bit_count, &v, &r) != 0) unreachable;
+            return .{ .x = r[0], .y = r[1] };
+        }
         const n = normalized(v);
         const l1 = @abs(n[0]) + @abs(n[1]) + @abs(n[2]);
         // A degenerate vector has no direction to keep; point it at +X.
@@ -215,6 +249,12 @@ pub const NormalCodec = struct {
     }
 
     pub fn decode(self: NormalCodec, n: Normal) [3]f32 {
+        if (!@inComptime()) {
+            var r: [3]f32 = undefined;
+            const v = [2]u32{ n.x, n.y };
+            if (c.fxe_normal_decode(self.bit_count, &v, &r) != 0) unreachable;
+            return r;
+        }
         const range = self.component();
         const px = range.decode(n.x);
         const py = range.decode(n.y);
@@ -303,6 +343,11 @@ pub const RotationCodec = struct {
     }
 
     pub fn encode(self: RotationCodec, q: [4]f32) Rotation {
+        if (!@inComptime()) {
+            var r: [4]u32 = undefined;
+            if (c.fxe_rotation_encode(self.bit_count, &q, &r) != 0) unreachable;
+            return .{ .largest = @intCast(r[0]), .values = r[1..4].* };
+        }
         var n = normalizedQuat(q);
 
         var largest: u2 = 0;
@@ -328,6 +373,12 @@ pub const RotationCodec = struct {
     }
 
     pub fn decode(self: RotationCodec, r: Rotation) [4]f32 {
+        if (!@inComptime()) {
+            var q: [4]f32 = undefined;
+            const v = [4]u32{ r.largest, r.values[0], r.values[1], r.values[2] };
+            if (c.fxe_rotation_decode(self.bit_count, &v, &q) != 0) unreachable;
+            return q;
+        }
         const range = self.component();
 
         var q: [4]f32 = undefined;

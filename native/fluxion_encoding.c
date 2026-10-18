@@ -87,11 +87,12 @@ static int hex_encode(sink *s,const uint8_t *p,size_t n,const fxe_hex_encode_opt
     const char *d=digits(o->upper);
     for(size_t i=0;i<n;++i) { if(i) { TRY(emit(s,o->separator,o->separator_length)); }TRY(byte(s,(uint8_t)d[p[i]>>4]));TRY(byte(s,(uint8_t)d[p[i]&15])); }return 0;
 }
+static int contains(const uint8_t *p,size_t n,uint8_t c) { for(size_t i=0;i<n;++i)if(p[i]==c)return 1;return 0; }
 static int hex_decode(sink *s,const uint8_t *p,size_t n,const fxe_hex_decode_options *o) {
     if(!o)o=&hex_decode_default;if(!valid(p,n)||!valid(o->separators,o->separators_length))return FXE_INVALID_ARGUMENT;
     int high=-1;
     for(size_t i=0;i<n;++i) {
-        uint8_t c=p[i];if((o->ignore_whitespace && whitespace(c)) || (o->separators_length && memchr(o->separators,c,o->separators_length)))continue;
+        uint8_t c=p[i];if((o->ignore_whitespace && whitespace(c)) || (o->separators_length && contains(o->separators,o->separators_length,c)))continue;
         int v=fxe_hex_digit_value(c);if(v<0)return FXE_INVALID_CHARACTER;
         if(high<0)high=v;else { TRY(byte(s,(uint8_t)((high<<4)|v)));high=-1; }
     }

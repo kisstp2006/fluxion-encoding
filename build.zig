@@ -14,12 +14,14 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
-        .link_libc = true,
+        .link_libc = target.result.os.tag != .freestanding,
     });
 
     mod.addIncludePath(b.path("include"));
+    // What the C takes from the C library where there is none: wasm32-freestanding.
+    if (target.result.os.tag == .freestanding) mod.addIncludePath(b.path("native/freestanding"));
     mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
-    mod.linkSystemLibrary("m", .{});
+    if (target.result.os.tag != .freestanding) mod.linkSystemLibrary("m", .{});
 
     // zig build test
     const tests = b.addTest(.{
@@ -58,6 +60,24 @@ pub fn build(b: *std.Build) void {
     zig_bins.dependOn(&b.addInstallArtifact(compat_tests, .{ .dest_dir = .{ .override = .{ .custom = "test" } } }).step);
     test_step.dependOn(&b.addRunArtifact(compat_tests).step);
     addNative(b, target, optimize, test_step, platform);
+
+    // The library as a browser build has it - wasm32-freestanding, no C
+    // library under it - built, linked and never run: see tests/wasm_check.zig.
+    const wasm = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
+    const wasm_mod = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = wasm, .optimize = .ReleaseSmall });
+    wasm_mod.addIncludePath(b.path("include"));
+    wasm_mod.addIncludePath(b.path("native/freestanding"));
+    wasm_mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
+    const wasm_check = b.addExecutable(.{ .name = "fluxion-encoding-wasm-check", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/wasm_check.zig"),
+        .target = wasm,
+        .optimize = .ReleaseSmall,
+        .imports = &.{.{ .name = "fluxion_encoding", .module = wasm_mod }},
+    }) });
+    wasm_check.entry = .disabled;
+    wasm_check.rdynamic = true;
+    _ = wasm_check.getEmittedBin();
+    test_step.dependOn(&wasm_check.step);
 }
 fn module(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, shared: bool) *std.Build.Module {
     const m = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .pic = true });

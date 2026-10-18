@@ -8,7 +8,5 @@
   <ItemGroup>
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Fluxion.Encoding/Fluxion.Encoding.csproj" />
-    <ProjectReference Include="../../../fluxion-hash/managed/Fluxion.Hash/Fluxion.Hash.csproj" />
   </ItemGroup>
-  <Import Project="../../../fluxion-hash/managed/Fluxion.Hash/buildTransitive/Fluxion.Hash.targets" />
 </Project>

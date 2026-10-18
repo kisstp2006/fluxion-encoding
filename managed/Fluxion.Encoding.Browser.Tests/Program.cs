@@ -13,8 +13,6 @@ static class Program {
         using(var output=new MemoryStream()) {Base64.EncodeWriter(output,"flux"u8);Check(output.ToArray().AsSpan().SequenceEqual("Zmx1eA=="u8));}
         using(var output=new MemoryStream()) {Hex.DumpWriter(output,"A"u8);Check(System.Text.Encoding.UTF8.GetString(output.ToArray())==Hex.Dump("A"u8));}
         bool invalid=false;try{Base64.Decode("Zg=");}catch(EncodingException e){invalid=e.Status==EncodingStatus.InvalidPadding;}Check(invalid);
-        Check(Fluxion.Hash.Hash.Crc32("123456789"u8)==0xCBF43926);Check(Fluxion.Hash.Hash.Fnv1a64("hello"u8)==0xA430D84680AABD0Bul);
-        using(var stream=new Fluxion.Hash.HashStream()) {stream.Write("hello"u8);Check(stream.GetCurrentHash()==Fluxion.Hash.Hash.Xx64("hello"u8));}
-        Console.WriteLine("C# browser-wasm encoding + hash tests passed");
+        Console.WriteLine("C# browser-wasm encoding tests passed");
     }
 }

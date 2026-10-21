@@ -68,7 +68,7 @@ pub fn build(b: *std.Build) void {
     const wasm_mod = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = wasm, .optimize = .small });
     wasm_mod.addIncludePath(b.path("include"));
     wasm_mod.addIncludePath(b.path("native/freestanding"));
-    wasm_mod.addImport("c_api", cApi(b, wasm, .ReleaseSmall));
+    wasm_mod.addImport("c_api", cApi(b, wasm, .small));
     wasm_mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
     const wasm_check = b.addExecutable(.{ .name = "fluxion-encoding-wasm-check", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/wasm_check.zig"),

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pub const api = @cImport({
-    @cInclude("fluxion_encoding.h");
-});
+pub const api = @import("c_api");
 pub fn base64Encode(o: anytype) api.fxe_base64_encode_options {
     return .{ .url_safe = @intFromBool(o.alphabet == .url_safe), .padding = @intFromBool(o.padding), .line_length = o.line_length, .line_ending = o.line_ending.ptr, .line_ending_length = o.line_ending.len };
 }

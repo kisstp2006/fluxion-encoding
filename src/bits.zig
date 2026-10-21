@@ -42,7 +42,7 @@ pub fn needed(max_value: u64) u16 {
 
 /// The unsigned integer that `T` occupies bit for bit.
 fn Unsigned(comptime T: type) type {
-    return std.meta.Int(.unsigned, @bitSizeOf(T));
+    return @Int(.unsigned, @bitSizeOf(T));
 }
 
 fn toRaw(comptime T: type, value: T) u64 {

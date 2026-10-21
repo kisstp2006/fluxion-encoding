@@ -1,6 +1,6 @@
 # Fluxion Encoding
 
-Bytes to text and back, and the byte order in between. For Zig 0.16. Six
+Bytes to text and back, and the byte order in between. For Zig 0.17. Six
 pieces that fit together:
 
 | Module | What it is |
@@ -370,7 +370,7 @@ zig build docs        # generate API docs into zig-out/docs
 
 ## Requirements
 
-Zig 0.16.0.
+Zig 0.17.0.
 
 ## License
 

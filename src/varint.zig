@@ -59,7 +59,7 @@ fn fromBytes(comptime T: type, raw: anytype) T {
 }
 
 fn Unsigned(comptime T: type) type {
-    return std.meta.Int(.unsigned, @typeInfo(T).int.bits);
+    return @Int(.unsigned, @typeInfo(T).int.bits);
 }
 
 /// The most bytes a `T` can ever take: seven payload bits each.

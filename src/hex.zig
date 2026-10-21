@@ -151,7 +151,7 @@ pub const DecodeError = error{
 
 fn skippable(char: u8, options: DecodeOptions) bool {
     if (options.ignore_whitespace and std.ascii.isWhitespace(char)) return true;
-    return std.mem.indexOfScalar(u8, options.separators, char) != null;
+    return std.mem.findScalar(u8, options.separators, char) != null;
 }
 
 /// Exactly how many bytes `decode` will write, validating `text` on the way.

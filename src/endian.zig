@@ -26,10 +26,10 @@ const testing = std.testing;
 const varint = @import("varint.zig");
 
 /// Re-exported so callers need not reach into `std.builtin` for it.
-pub const Endian = std.builtin.Endian;
+pub const Endian = std.lang.Endian;
 
 /// The byte order of the machine this was compiled for.
-pub const native: Endian = builtin.cpu.arch.endian();
+pub const native: Endian = builtin.target.cpu.arch.endian();
 
 /// The one that is not `order`.
 pub fn opposite(order: Endian) Endian {
@@ -76,7 +76,7 @@ pub fn sizeOf(comptime T: type) usize {
 /// The unsigned integer of the same width as `T`, which is what byte order is
 /// actually defined over.
 fn Bits(comptime T: type) type {
-    return std.meta.Int(.unsigned, @as(u16, @intCast(sizeOf(T) * 8)));
+    return @Int(.unsigned, @as(u16, @intCast(sizeOf(T) * 8)));
 }
 
 fn toBits(comptime T: type, value: T) Bits(T) {

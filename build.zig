@@ -18,9 +18,10 @@ pub fn build(b: *std.Build) void {
     });
 
     mod.addIncludePath(b.path("Code/Foundation/Encoding"));
+    useFoundation(b, mod);
     mod.addImport("c_api", cApi(b, target, optimize));
     // What the C takes from the C library where there is none: wasm32-freestanding.
-    if (target.result.os.tag == .freestanding) mod.addIncludePath(b.path("Code/Foundation/Encoding/Implementation/freestanding"));
+    if (target.result.os.tag == .freestanding) mod.addIncludePath(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics/freestanding"));
     mod.addCSourceFile(.{ .file = b.path("Code/Foundation/Encoding/Implementation/fluxion_encoding.c"), .flags = coreFlags(optimize, false) });
     if (target.result.os.tag != .freestanding) mod.linkSystemLibrary("m", .{});
 
@@ -73,6 +74,7 @@ pub fn build(b: *std.Build) void {
         .link_libc = target.result.os.tag != .freestanding,
     });
     bench_lib.addIncludePath(b.path("Code/Foundation/Encoding"));
+    useFoundation(b, bench_lib);
     bench_lib.addImport("c_api", cApi(b, target, bench_optimize));
     bench_lib.addCSourceFile(.{ .file = b.path("Code/Foundation/Encoding/Implementation/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
     if (target.result.os.tag != .freestanding) bench_lib.linkSystemLibrary("m", .{});
@@ -92,7 +94,8 @@ pub fn build(b: *std.Build) void {
     const wasm = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
     const wasm_mod = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = wasm, .optimize = .small });
     wasm_mod.addIncludePath(b.path("Code/Foundation/Encoding"));
-    wasm_mod.addIncludePath(b.path("Code/Foundation/Encoding/Implementation/freestanding"));
+    useFoundation(b, wasm_mod);
+    wasm_mod.addIncludePath(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics/freestanding"));
     wasm_mod.addImport("c_api", cApi(b, wasm, .small));
     wasm_mod.addCSourceFile(.{ .file = b.path("Code/Foundation/Encoding/Implementation/fluxion_encoding.c"), .flags = coreFlags(optimize, false) });
     const wasm_check = b.addExecutable(.{ .name = "fluxion-encoding-wasm-check", .root_module = b.createModule(.{
@@ -130,7 +133,8 @@ fn cApi(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opti
         .link_libc = !freestanding,
     });
     translate.addIncludePath(b.path("Code/Foundation/Encoding"));
-    if (freestanding) translate.addIncludePath(b.path("Code/Foundation/Encoding/Implementation/freestanding"));
+    useFoundation(b, translate);
+    if (freestanding) translate.addIncludePath(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics/freestanding"));
     return translate.createModule();
 }
 /// The C core on its own. The static library needs nothing from the C library
@@ -144,7 +148,8 @@ fn module(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Op
     // only Zig's linker supplies (a C3 or C program links this one).
     const m = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = libc, .pic = true, .sanitize_c = if (!libc and optimize == .debug) .trap else null });
     m.addIncludePath(b.path("Code/Foundation/Encoding"));
-    if (!libc) m.addIncludePath(b.path("Code/Foundation/Encoding/Implementation/freestanding"));
+    useFoundation(b, m);
+    if (!libc) m.addIncludePath(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics/freestanding"));
     m.addCSourceFile(.{ .file = b.path("Code/Foundation/Encoding/Implementation/fluxion_encoding.c"), .flags = coreFlags(optimize, shared) });
     if (shared or target.result.cpu.arch.isWasm()) m.linkSystemLibrary("m", .{});
     return m;
@@ -171,6 +176,7 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     }
     platform.apply(b, binary, false);
     binary.installHeader(b.path("Code/Foundation/Encoding/fluxion_encoding.h"), "fluxion_encoding.h");
+    binary.installHeader(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics/fluxion_basics.h"), "fluxion_basics.h");
     binary.installHeader(b.path("Code/Foundation/Encoding/fluxion_encoding.hpp"), "fluxion_encoding.hpp");
     const install = b.addInstallArtifact(binary, .{});
     const install_static = b.addInstallArtifact(static, .{});
@@ -192,6 +198,7 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
         if (wasm and i == 1) continue;
         const m = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .link_libcpp = i == 1 });
         m.addIncludePath(b.path("Code/Foundation/Encoding"));
+        useFoundation(b, m);
         m.addCSourceFile(.{ .file = b.path(b.fmt("UnitTests/FoundationTest/Encoding/{s}", .{file})), .flags = if (i == 0) &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } else &.{ "-std=c++20", "-Wall", "-Wextra", "-Werror" } });
         m.linkLibrary(static);
         m.linkSystemLibrary("m", .{});
@@ -213,6 +220,8 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     browser.addFileArg2(b.path("Code/Foundation/Encoding/Implementation/fluxion_encoding.c"), .{});
     browser.addArg("--include");
     browser.addDirectoryArg2(b.path("Code/Foundation/Encoding"), .{});
+    browser.addArg("--include");
+    browser.addDirectoryArg2(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics"), .{});
     browser.addArg("--output");
     browser.addFileInput(b.path("Code/Foundation/Encoding/fluxion_encoding.h"));
     browser.addFileInput(b.path("Code/Foundation/Encoding/Implementation/encoding_tables.inc"));
@@ -226,6 +235,10 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     cpp.addFileArg2(b.path("Code/Foundation/Encoding/Implementation/fluxion_encoding.c"), .{});
     cpp.addArg("--include");
     cpp.addDirectoryArg2(b.path("Code/Foundation/Encoding"), .{});
+    cpp.addArg("--include");
+    cpp.addDirectoryArg2(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics"), .{});
+    cpp.addArg("--include");
+    cpp.addDirectoryArg2(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Testing"), .{});
     cpp.addArg("--cpp-test");
     cpp.addFileArg2(b.path("UnitTests/FoundationTest/Encoding/native_cpp.cpp"), .{});
     cpp.addArg("--output");
@@ -274,4 +287,12 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     _ = c3_scratch.add("README", "c3c working directory");
     c3.setCwd(c3_scratch.getDirectory());
     b.step("test-c3", "Build the static library and run the C3 module's tests against it").dependOn(&c3.step);
+}
+
+/// The Fluxion Foundation's headers: fluxion_basics.h, which the C header
+/// includes, and fluxion_test.h, which the C tests do.
+fn useFoundation(b: *std.Build, m: anytype) void {
+    const foundation = b.dependency("fluxion_foundation", .{});
+    m.addIncludePath(foundation.path("Code/Foundation/Basics"));
+    m.addIncludePath(foundation.path("Code/Foundation/Testing"));
 }

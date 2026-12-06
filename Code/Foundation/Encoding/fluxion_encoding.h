@@ -4,16 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#if defined(_WIN32) && defined(FX_ENCODING_SHARED)
-# ifdef FX_ENCODING_BUILD
-#  define FX_ENCODING_API __declspec(dllexport)
-# else
-#  define FX_ENCODING_API __declspec(dllimport)
-# endif
-#elif defined(FX_ENCODING_SHARED) && defined(FX_ENCODING_BUILD) && defined(__GNUC__)
-# define FX_ENCODING_API __attribute__((visibility("default")))
-#else
+#include "fluxion_basics.h"
+
+#if !defined(FX_ENCODING_SHARED)
 # define FX_ENCODING_API
+#elif defined(FX_ENCODING_BUILD)
+# define FX_ENCODING_API FX_EXPORT
+#else
+# define FX_ENCODING_API FX_IMPORT
 #endif
 #ifdef __cplusplus
 extern "C" {
@@ -67,11 +65,7 @@ FX_ENCODING_API int fxe_bits_zeroes(uint8_t *out, size_t capacity, size_t *curso
  * can inline them; Implementation/fluxion_encoding.c compiles every one of them once
  * more as an exported symbol, for callers that cannot inline a header (a DLL
  * loaded by .NET, the web build). */
-#if defined(__GNUC__)
-# define FXEI_INLINE static inline __attribute__((always_inline))
-#else
-# define FXEI_INLINE static inline
-#endif
+#define FXEI_INLINE static FX_ALWAYS_INLINE
 #if defined(FXE_EXPORT_INLINE)
 # define FXE_DEF FX_ENCODING_API
 #else

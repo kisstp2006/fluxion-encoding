@@ -166,11 +166,11 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
         var symbols: std.ArrayList([]const u8) = .empty;
         var lines = std.mem.splitScalar(u8, @embedFile("Code/Foundation/Encoding/fluxion_encoding.h"), '\n');
         while (lines.next()) |line| {
-            if (std.mem.find(u8, line, " fxe_")) |start| {
+            if (std.mem.find(u8, line, " fx_encoding_")) |start| {
                 if (std.mem.findScalarPos(u8, line, start, '(')) |end| symbols.append(b.allocator, line[start + 1 .. end]) catch @panic("out of memory");
             }
         }
-        symbols.appendSlice(b.allocator, &.{ "fxe_web_alloc", "fxe_web_free" }) catch @panic("out of memory");
+        symbols.appendSlice(b.allocator, &.{ "fx_encoding_web_alloc", "fx_encoding_web_free" }) catch @panic("out of memory");
         binary.root_module.export_symbol_names = symbols.toOwnedSlice(b.allocator) catch @panic("out of memory");
         binary.root_module.addCSourceFile(.{ .file = b.path("Code/Foundation/Encoding/Platform/Web/web.c"), .flags = &.{"-std=c11"} });
     }

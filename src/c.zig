@@ -5,35 +5,35 @@ pub const api = @import("c_api");
 /// inlines; a debug build would run that copy unoptimised, so it calls the C
 /// library's exported copy instead, which is built optimised whatever the mode.
 pub const word = if (@import("builtin").mode == .debug) struct {
-    pub extern fn fxe_endian_swap(bytes: [*c]u8, width: usize) c_int;
-    pub extern fn fxe_endian_read(raw: [*c]u8, width: usize, bytes: [*c]const u8, length: usize, offset: usize, order: u32) c_int;
-    pub extern fn fxe_endian_write(out: [*c]u8, capacity: usize, offset: usize, raw: [*c]const u8, width: usize, order: u32) c_int;
-    pub extern fn fxe_zigzag(raw: u64, bits: u32) u64;
-    pub extern fn fxe_unzigzag(value: u64, bits: u32) u64;
-    pub extern fn fxe_varint_encoded_len_u64(value: u64) usize;
-    pub extern fn fxe_varint_encode_u64(out: [*c]u8, capacity: usize, value: u64, written: [*c]usize) c_int;
-    pub extern fn fxe_varint_decode_u64(value: [*c]u64, bits: u32, bytes: [*c]const u8, length: usize, consumed: [*c]usize) c_int;
-    pub extern fn fxe_bits_write(out: [*c]u8, capacity: usize, cursor: [*c]usize, value: u64, count: u32) c_int;
-    pub extern fn fxe_bits_read(bytes: [*c]const u8, length: usize, cursor: [*c]usize, count: u32, value: [*c]u64) c_int;
-    pub extern fn fxe_bits_needed(maximum: u64) u32;
+    pub extern fn fx_encoding_endian_swap(bytes: [*c]u8, width: usize) c_int;
+    pub extern fn fx_encoding_endian_read(raw: [*c]u8, width: usize, bytes: [*c]const u8, length: usize, offset: usize, order: u32) c_int;
+    pub extern fn fx_encoding_endian_write(out: [*c]u8, capacity: usize, offset: usize, raw: [*c]const u8, width: usize, order: u32) c_int;
+    pub extern fn fx_encoding_zigzag(raw: u64, bits: u32) u64;
+    pub extern fn fx_encoding_unzigzag(value: u64, bits: u32) u64;
+    pub extern fn fx_encoding_varint_encoded_len_u64(value: u64) usize;
+    pub extern fn fx_encoding_varint_encode_u64(out: [*c]u8, capacity: usize, value: u64, written: [*c]usize) c_int;
+    pub extern fn fx_encoding_varint_decode_u64(value: [*c]u64, bits: u32, bytes: [*c]const u8, length: usize, consumed: [*c]usize) c_int;
+    pub extern fn fx_encoding_bits_write(out: [*c]u8, capacity: usize, cursor: [*c]usize, value: u64, count: u32) c_int;
+    pub extern fn fx_encoding_bits_read(bytes: [*c]const u8, length: usize, cursor: [*c]usize, count: u32, value: [*c]u64) c_int;
+    pub extern fn fx_encoding_bits_needed(maximum: u64) u32;
 } else api;
-pub fn base64Encode(o: anytype) api.fxe_base64_encode_options {
+pub fn base64Encode(o: anytype) api.fx_encoding_base64_encode_options {
     return .{ .url_safe = @intFromBool(o.alphabet == .url_safe), .padding = @intFromBool(o.padding), .line_length = o.line_length, .line_ending = o.line_ending.ptr, .line_ending_length = o.line_ending.len };
 }
-pub fn base64Decode(o: anytype) api.fxe_base64_decode_options {
+pub fn base64Decode(o: anytype) api.fx_encoding_base64_decode_options {
     return .{ .url_safe = @intFromBool(o.alphabet == .url_safe), .padding = switch (o.padding) {
         .optional => 0,
         .require => 1,
         .forbid => 2,
     }, .ignore_whitespace = @intFromBool(o.ignore_whitespace), .canonical = @intFromBool(o.canonical) };
 }
-pub fn hexEncode(o: anytype) api.fxe_hex_encode_options {
+pub fn hexEncode(o: anytype) api.fx_encoding_hex_encode_options {
     return .{ .upper = @intFromBool(o.case == .upper), .separator = o.separator.ptr, .separator_length = o.separator.len };
 }
-pub fn hexDecode(o: anytype) api.fxe_hex_decode_options {
+pub fn hexDecode(o: anytype) api.fx_encoding_hex_decode_options {
     return .{ .ignore_whitespace = @intFromBool(o.ignore_whitespace), .separators = o.separators.ptr, .separators_length = o.separators.len };
 }
-pub fn dumpOptions(o: anytype) api.fxe_dump_options {
+pub fn dumpOptions(o: anytype) api.fx_encoding_dump_options {
     return .{ .columns = o.columns, .base_offset = o.base_offset, .show_offset = @intFromBool(o.show_offset), .show_ascii = @intFromBool(o.show_ascii), .upper = @intFromBool(o.case == .upper) };
 }
 pub fn stream(out: anytype, bytes: []const u8, options: anytype, comptime function: anytype) @typeInfo(@TypeOf(out.writeAll(""))).error_union.error_set!void {

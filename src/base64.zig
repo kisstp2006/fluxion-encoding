@@ -75,7 +75,7 @@ pub fn encodedLen(source_len: usize, options: EncodeOptions) usize {
     if (!@inComptime()) {
         const opts = bridge.base64Encode(options);
         var n: usize = 0;
-        if (c.fxe_base64_encoded_len(source_len, &opts, &n) != 0) @panic("encoded size overflow");
+        if (c.fx_encoding_base64_encoded_len(source_len, &opts, &n) != 0) @panic("encoded size overflow");
         return n;
     }
     const remainder = source_len % 3;
@@ -122,17 +122,17 @@ pub fn encodeWriter(
 /// Encode into `w` through a scratch buffer, a run of whole groups at a time.
 /// Each run but the last is a whole number of lines, so the line ending the
 /// encoder would have put before the next character goes between runs.
-fn encodePieces(w: *std.Io.Writer, bytes: []const u8, options: EncodeOptions, opts: *const c.fxe_base64_encode_options) std.Io.Writer.Error!void {
+fn encodePieces(w: *std.Io.Writer, bytes: []const u8, options: EncodeOptions, opts: *const c.fx_encoding_base64_encode_options) std.Io.Writer.Error!void {
     var scratch: [4096]u8 = undefined;
     const unit = if (options.line_length == 0) 3 else 3 * (options.line_length / std.math.gcd(options.line_length, 4));
     const unit_out = encodedLen(unit, options) + options.line_ending.len;
-    if (unit_out > scratch.len) return bridge.stream(w, bytes, opts.*, c.fxe_base64_encode_writer);
+    if (unit_out > scratch.len) return bridge.stream(w, bytes, opts.*, c.fx_encoding_base64_encode_writer);
     const piece = unit * (scratch.len / unit_out);
     var i: usize = 0;
     while (i < bytes.len) : (i += piece) {
         if (i != 0 and options.line_length != 0) try w.writeAll(options.line_ending);
         var n: usize = 0;
-        if (c.fxe_base64_encode(&scratch, scratch.len, bytes[i..].ptr, @min(piece, bytes.len - i), opts, &n) != 0) unreachable;
+        if (c.fx_encoding_base64_encode(&scratch, scratch.len, bytes[i..].ptr, @min(piece, bytes.len - i), opts, &n) != 0) unreachable;
         try w.writeAll(scratch[0..n]);
     }
 }
@@ -154,9 +154,9 @@ fn encodeInto(out: anytype, bytes: []const u8, options: EncodeOptions) !void {
         const opts = bridge.base64Encode(options);
         // A slice is filled by the C encoder in one call; a writer gets the
         // output in pieces from a scratch buffer, not a call per character.
-        if (@TypeOf(out.*) == sink.Buffer) return bridge.encodeStatus(c.fxe_base64_encode, out, bytes, &opts);
+        if (@TypeOf(out.*) == sink.Buffer) return bridge.encodeStatus(c.fx_encoding_base64_encode, out, bytes, &opts);
         if (@TypeOf(out) == *std.Io.Writer) return encodePieces(out, bytes, options, &opts);
-        return bridge.stream(out, bytes, opts, c.fxe_base64_encode_writer);
+        return bridge.stream(out, bytes, opts, c.fx_encoding_base64_encode_writer);
     }
     const chars = options.alphabet.chars();
     var column: usize = 0;
@@ -323,9 +323,9 @@ fn decodeInto(out: anytype, text: []const u8, options: DecodeOptions) !void {
         const opts = bridge.base64Decode(options);
         var n: usize = 0;
         const status = if (@TypeOf(out.*) == sink.Counter)
-            c.fxe_base64_decoded_len(text.ptr, text.len, &opts, &n)
+            c.fx_encoding_base64_decoded_len(text.ptr, text.len, &opts, &n)
         else
-            c.fxe_base64_decode(out.out.ptr, out.out.len, text.ptr, text.len, &opts, &n);
+            c.fx_encoding_base64_decode(out.out.ptr, out.out.len, text.ptr, text.len, &opts, &n);
         out.len = n;
         // This module exposes only the errors belonging to its codec.
         switch (status) {

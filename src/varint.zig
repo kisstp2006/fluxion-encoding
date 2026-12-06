@@ -62,7 +62,7 @@ fn fromBytes(comptime T: type, raw: anytype) T {
 /// For types of at most 64 bits.
 fn word(comptime T: type, value: T) u64 {
     const raw: Unsigned(T) = @bitCast(value);
-    return if (@typeInfo(T).int.signedness == .signed) bridge.word.fxe_zigzag(raw, @bitSizeOf(T)) else raw;
+    return if (@typeInfo(T).int.signedness == .signed) bridge.word.fx_encoding_zigzag(raw, @bitSizeOf(T)) else raw;
 }
 
 fn Unsigned(comptime T: type) type {
@@ -78,12 +78,12 @@ pub fn maxLen(comptime T: type) usize {
 /// small: `0, -1, 1, -2, 2` become `0, 1, 2, 3, 4`.
 pub fn zigzag(comptime T: type, value: T) Unsigned(T) {
     if (!@inComptime() and @bitSizeOf(T) <= 64) {
-        return @truncate(bridge.word.fxe_zigzag(@as(Unsigned(T), @bitCast(value)), @bitSizeOf(T)));
+        return @truncate(bridge.word.fx_encoding_zigzag(@as(Unsigned(T), @bitCast(value)), @bitSizeOf(T)));
     }
     if (!@inComptime()) {
         const raw = rawBytes(T, value);
         var folded: [raw.len]u8 = undefined;
-        if (c.fxe_integer_fold(&folded, &raw, @bitSizeOf(T), 0) != 0) unreachable;
+        if (c.fx_encoding_integer_fold(&folded, &raw, @bitSizeOf(T), 0) != 0) unreachable;
         return fromBytes(Unsigned(T), folded);
     }
     const U = Unsigned(T);
@@ -96,12 +96,12 @@ pub fn zigzag(comptime T: type, value: T) Unsigned(T) {
 /// The inverse of `zigzag`.
 pub fn unzigzag(comptime T: type, value: Unsigned(T)) T {
     if (!@inComptime() and @bitSizeOf(T) <= 64) {
-        return @bitCast(@as(Unsigned(T), @truncate(bridge.word.fxe_unzigzag(value, @bitSizeOf(T)))));
+        return @bitCast(@as(Unsigned(T), @truncate(bridge.word.fx_encoding_unzigzag(value, @bitSizeOf(T)))));
     }
     if (!@inComptime()) {
         const raw = rawBytes(Unsigned(T), value);
         var folded: [raw.len]u8 = undefined;
-        if (c.fxe_integer_fold(&folded, &raw, @bitSizeOf(T), 1) != 0) unreachable;
+        if (c.fx_encoding_integer_fold(&folded, &raw, @bitSizeOf(T), 1) != 0) unreachable;
         return @bitCast(fromBytes(Unsigned(T), folded));
     }
     const U = Unsigned(T);
@@ -112,11 +112,11 @@ pub fn unzigzag(comptime T: type, value: Unsigned(T)) T {
 
 /// Exactly how many bytes `encode` writes for `value`.
 pub fn encodedLen(comptime T: type, value: T) usize {
-    if (!@inComptime() and @bitSizeOf(T) <= 64) return bridge.word.fxe_varint_encoded_len_u64(word(T, value));
+    if (!@inComptime() and @bitSizeOf(T) <= 64) return bridge.word.fx_encoding_varint_encoded_len_u64(word(T, value));
     if (!@inComptime()) {
         const raw = rawBytes(T, value);
         var n: usize = 0;
-        if (c.fxe_varint_encoded_len(&raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), &n) != 0) unreachable;
+        if (c.fx_encoding_varint_encoded_len(&raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), &n) != 0) unreachable;
         return n;
     }
     var rest = if (@typeInfo(T).int.signedness == .signed)
@@ -132,7 +132,7 @@ pub fn encodedLen(comptime T: type, value: T) usize {
 pub fn encode(comptime T: type, out: []u8, value: T) WriteError!usize {
     if (!@inComptime() and @bitSizeOf(T) <= 64) {
         var n: usize = 0;
-        switch (bridge.word.fxe_varint_encode_u64(out.ptr, out.len, word(T, value), &n)) {
+        switch (bridge.word.fx_encoding_varint_encode_u64(out.ptr, out.len, word(T, value), &n)) {
             0 => return n,
             1 => return error.NoSpaceLeft,
             else => unreachable,
@@ -141,7 +141,7 @@ pub fn encode(comptime T: type, out: []u8, value: T) WriteError!usize {
     if (!@inComptime()) {
         const raw = rawBytes(T, value);
         var n: usize = 0;
-        switch (c.fxe_varint_encode(out.ptr, out.len, &raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), &n)) {
+        switch (c.fx_encoding_varint_encode(out.ptr, out.len, &raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), &n)) {
             0 => return n,
             1 => return error.NoSpaceLeft,
             else => unreachable,
@@ -175,19 +175,19 @@ pub fn decode(comptime T: type, bytes: []const u8) ReadError!Decoded(T) {
     if (!@inComptime() and @bitSizeOf(T) <= 64) {
         var raw: u64 = 0;
         var n: usize = 0;
-        switch (bridge.word.fxe_varint_decode_u64(&raw, @bitSizeOf(T), bytes.ptr, bytes.len, &n)) {
+        switch (bridge.word.fx_encoding_varint_decode_u64(&raw, @bitSizeOf(T), bytes.ptr, bytes.len, &n)) {
             0 => {},
             7 => return error.UnexpectedEnd,
             8 => return error.Overflow,
             else => unreachable,
         }
-        if (@typeInfo(T).int.signedness == .signed) raw = bridge.word.fxe_unzigzag(raw, @bitSizeOf(T));
+        if (@typeInfo(T).int.signedness == .signed) raw = bridge.word.fx_encoding_unzigzag(raw, @bitSizeOf(T));
         return .{ .value = @bitCast(@as(Unsigned(T), @truncate(raw))), .len = n };
     }
     if (!@inComptime()) {
         var raw: [(@bitSizeOf(T) + 7) / 8]u8 = undefined;
         var n: usize = 0;
-        switch (c.fxe_varint_decode(&raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), bytes.ptr, bytes.len, &n)) {
+        switch (c.fx_encoding_varint_decode(&raw, @bitSizeOf(T), @intFromBool(@typeInfo(T).int.signedness == .signed), bytes.ptr, bytes.len, &n)) {
             0 => {},
             7 => return error.UnexpectedEnd,
             8 => return error.Overflow,
@@ -236,7 +236,7 @@ pub fn decode(comptime T: type, bytes: []const u8) ReadError!Decoded(T) {
 pub fn len(bytes: []const u8) ReadError!usize {
     if (!@inComptime()) {
         var n: usize = 0;
-        if (c.fxe_varint_len(bytes.ptr, bytes.len, &n) != 0) return error.UnexpectedEnd;
+        if (c.fx_encoding_varint_len(bytes.ptr, bytes.len, &n) != 0) return error.UnexpectedEnd;
         return n;
     }
     for (bytes, 0..) |byte, i| {

@@ -38,7 +38,7 @@ pub const Case = enum {
 /// case.
 pub fn digitValue(char: u8) ?u4 {
     if (!@inComptime()) {
-        const n = c.fxe_hex_digit_value(char);
+        const n = c.fx_encoding_hex_digit_value(char);
         return if (n < 0) null else @intCast(n);
     }
     return switch (char) {
@@ -51,7 +51,7 @@ pub fn digitValue(char: u8) ?u4 {
 
 /// The character for one hex digit.
 pub fn digitChar(value: u4, case: Case) u8 {
-    if (!@inComptime()) return c.fxe_hex_digit_char(value, @intFromBool(case == .upper));
+    if (!@inComptime()) return c.fx_encoding_hex_digit_char(value, @intFromBool(case == .upper));
     return case.digits()[value];
 }
 
@@ -76,7 +76,7 @@ pub fn encodedLen(source_len: usize, options: EncodeOptions) usize {
     if (!@inComptime()) {
         const opts = bridge.hexEncode(options);
         var n: usize = 0;
-        if (c.fxe_hex_encoded_len(source_len, &opts, &n) != 0) @panic("encoded size overflow");
+        if (c.fx_encoding_hex_encoded_len(source_len, &opts, &n) != 0) @panic("encoded size overflow");
         return n;
     }
     if (source_len == 0) return 0;
@@ -116,16 +116,16 @@ pub fn encodeWriter(
 
 /// Encode into `w` through a scratch buffer, a run of bytes at a time, with
 /// the separator the encoder would have put between two bytes between runs.
-fn encodePieces(w: *std.Io.Writer, bytes: []const u8, options: EncodeOptions, opts: *const c.fxe_hex_encode_options) std.Io.Writer.Error!void {
+fn encodePieces(w: *std.Io.Writer, bytes: []const u8, options: EncodeOptions, opts: *const c.fx_encoding_hex_encode_options) std.Io.Writer.Error!void {
     var scratch: [4096]u8 = undefined;
     const per_byte = 2 + options.separator.len;
-    if (per_byte > scratch.len) return bridge.stream(w, bytes, opts.*, c.fxe_hex_encode_writer);
+    if (per_byte > scratch.len) return bridge.stream(w, bytes, opts.*, c.fx_encoding_hex_encode_writer);
     const piece = scratch.len / per_byte;
     var i: usize = 0;
     while (i < bytes.len) : (i += piece) {
         if (i != 0) try w.writeAll(options.separator);
         var n: usize = 0;
-        if (c.fxe_hex_encode(&scratch, scratch.len, bytes[i..].ptr, @min(piece, bytes.len - i), opts, &n) != 0) unreachable;
+        if (c.fx_encoding_hex_encode(&scratch, scratch.len, bytes[i..].ptr, @min(piece, bytes.len - i), opts, &n) != 0) unreachable;
         try w.writeAll(scratch[0..n]);
     }
 }
@@ -137,9 +137,9 @@ fn encodeInto(out: anytype, bytes: []const u8, options: EncodeOptions) !void {
         const opts = bridge.hexEncode(options);
         // A slice is filled by the C encoder in one call; a writer gets the
         // output in pieces from a scratch buffer, not a call per character.
-        if (@TypeOf(out.*) == sink.Buffer) return bridge.encodeStatus(c.fxe_hex_encode, out, bytes, &opts);
+        if (@TypeOf(out.*) == sink.Buffer) return bridge.encodeStatus(c.fx_encoding_hex_encode, out, bytes, &opts);
         if (@TypeOf(out) == *std.Io.Writer) return encodePieces(out, bytes, options, &opts);
-        return bridge.stream(out, bytes, opts, c.fxe_hex_encode_writer);
+        return bridge.stream(out, bytes, opts, c.fx_encoding_hex_encode_writer);
     }
     const digits = options.case.digits();
     for (bytes, 0..) |byte, i| {
@@ -183,7 +183,7 @@ pub fn decodedLen(text: []const u8, options: DecodeOptions) DecodeError!usize {
     if (!@inComptime()) {
         const opts = bridge.hexDecode(options);
         var n: usize = 0;
-        switch (c.fxe_hex_decoded_len(text.ptr, text.len, &opts, &n)) {
+        switch (c.fx_encoding_hex_decoded_len(text.ptr, text.len, &opts, &n)) {
             0 => return n,
             2 => return error.InvalidCharacter,
             6 => return error.OddLength,
@@ -248,9 +248,9 @@ fn decodeInto(out: anytype, text: []const u8, options: DecodeOptions) !void {
         const opts = bridge.hexDecode(options);
         var n: usize = 0;
         const status = if (@TypeOf(out.*) == sink.Counter)
-            c.fxe_hex_decoded_len(text.ptr, text.len, &opts, &n)
+            c.fx_encoding_hex_decoded_len(text.ptr, text.len, &opts, &n)
         else
-            c.fxe_hex_decode(out.out.ptr, out.out.len, text.ptr, text.len, &opts, &n);
+            c.fx_encoding_hex_decode(out.out.ptr, out.out.len, text.ptr, text.len, &opts, &n);
         out.len = n;
         // This module exposes only the errors belonging to its codec.
         switch (status) {
@@ -300,7 +300,7 @@ pub const DumpOptions = struct {
 ///
 /// Every line ends in `\n`, including the last.
 pub fn dump(w: *std.Io.Writer, bytes: []const u8, options: DumpOptions) std.Io.Writer.Error!void {
-    if (!@inComptime()) return bridge.stream(w, bytes, bridge.dumpOptions(options), c.fxe_hex_dump_writer);
+    if (!@inComptime()) return bridge.stream(w, bytes, bridge.dumpOptions(options), c.fx_encoding_hex_dump_writer);
     std.debug.assert(options.columns != 0);
     const digits = options.case.digits();
 

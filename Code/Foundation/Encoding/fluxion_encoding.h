@@ -6,12 +6,14 @@
 #include <string.h>
 #if defined(_WIN32) && defined(FX_ENCODING_SHARED)
 # ifdef FX_ENCODING_BUILD
-#  define FXE_API __declspec(dllexport)
+#  define FX_ENCODING_API __declspec(dllexport)
 # else
-#  define FXE_API __declspec(dllimport)
+#  define FX_ENCODING_API __declspec(dllimport)
 # endif
+#elif defined(FX_ENCODING_SHARED) && defined(FX_ENCODING_BUILD) && defined(__GNUC__)
+# define FX_ENCODING_API __attribute__((visibility("default")))
 #else
-# define FXE_API
+# define FX_ENCODING_API
 #endif
 #ifdef __cplusplus
 extern "C" {
@@ -36,33 +38,33 @@ typedef struct fxe_base64_decode_options { uint32_t url_safe, padding, ignore_wh
 typedef struct fxe_hex_encode_options { uint32_t upper; const uint8_t *separator; size_t separator_length; } fxe_hex_encode_options;
 typedef struct fxe_hex_decode_options { uint32_t ignore_whitespace; const uint8_t *separators; size_t separators_length; } fxe_hex_decode_options;
 typedef struct fxe_dump_options { size_t columns, base_offset; uint32_t show_offset, show_ascii, upper; } fxe_dump_options;
-FXE_API uint32_t fxe_abi_version(void);
+FX_ENCODING_API uint32_t fxe_abi_version(void);
 /* Null options select the original Zig defaults. No routine appends a NUL byte. */
-FXE_API int fxe_base64_encoded_len(size_t length, const fxe_base64_encode_options *options, size_t *result);
-FXE_API int fxe_base64_decoded_len(const uint8_t *text, size_t length, const fxe_base64_decode_options *options, size_t *result);
-FXE_API int fxe_base64_encode(uint8_t *out, size_t capacity, const uint8_t *bytes, size_t length, const fxe_base64_encode_options *options, size_t *written);
-FXE_API int fxe_base64_decode(uint8_t *out, size_t capacity, const uint8_t *text, size_t length, const fxe_base64_decode_options *options, size_t *written);
-FXE_API int fxe_base64_encode_writer(fxe_write_fn write, void *context, const uint8_t *bytes, size_t length, const fxe_base64_encode_options *options);
-FXE_API int fxe_hex_encoded_len(size_t length, const fxe_hex_encode_options *options, size_t *result);
-FXE_API int fxe_hex_decoded_len(const uint8_t *text, size_t length, const fxe_hex_decode_options *options, size_t *result);
-FXE_API int fxe_hex_encode(uint8_t *out, size_t capacity, const uint8_t *bytes, size_t length, const fxe_hex_encode_options *options, size_t *written);
-FXE_API int fxe_hex_decode(uint8_t *out, size_t capacity, const uint8_t *text, size_t length, const fxe_hex_decode_options *options, size_t *written);
-FXE_API int fxe_hex_encode_writer(fxe_write_fn write, void *context, const uint8_t *bytes, size_t length, const fxe_hex_encode_options *options);
-FXE_API int fxe_hex_digit_value(uint8_t character);
-FXE_API uint8_t fxe_hex_digit_char(uint32_t value, uint32_t upper);
-FXE_API int fxe_hex_dump(uint8_t *out, size_t capacity, const uint8_t *bytes, size_t length, const fxe_dump_options *options, size_t *written);
-FXE_API int fxe_hex_dump_len(size_t length, const fxe_dump_options *options, size_t *result);
-FXE_API int fxe_hex_dump_writer(fxe_write_fn write, void *context, const uint8_t *bytes, size_t length, const fxe_dump_options *options);
+FX_ENCODING_API int fxe_base64_encoded_len(size_t length, const fxe_base64_encode_options *options, size_t *result);
+FX_ENCODING_API int fxe_base64_decoded_len(const uint8_t *text, size_t length, const fxe_base64_decode_options *options, size_t *result);
+FX_ENCODING_API int fxe_base64_encode(uint8_t *out, size_t capacity, const uint8_t *bytes, size_t length, const fxe_base64_encode_options *options, size_t *written);
+FX_ENCODING_API int fxe_base64_decode(uint8_t *out, size_t capacity, const uint8_t *text, size_t length, const fxe_base64_decode_options *options, size_t *written);
+FX_ENCODING_API int fxe_base64_encode_writer(fxe_write_fn write, void *context, const uint8_t *bytes, size_t length, const fxe_base64_encode_options *options);
+FX_ENCODING_API int fxe_hex_encoded_len(size_t length, const fxe_hex_encode_options *options, size_t *result);
+FX_ENCODING_API int fxe_hex_decoded_len(const uint8_t *text, size_t length, const fxe_hex_decode_options *options, size_t *result);
+FX_ENCODING_API int fxe_hex_encode(uint8_t *out, size_t capacity, const uint8_t *bytes, size_t length, const fxe_hex_encode_options *options, size_t *written);
+FX_ENCODING_API int fxe_hex_decode(uint8_t *out, size_t capacity, const uint8_t *text, size_t length, const fxe_hex_decode_options *options, size_t *written);
+FX_ENCODING_API int fxe_hex_encode_writer(fxe_write_fn write, void *context, const uint8_t *bytes, size_t length, const fxe_hex_encode_options *options);
+FX_ENCODING_API int fxe_hex_digit_value(uint8_t character);
+FX_ENCODING_API uint8_t fxe_hex_digit_char(uint32_t value, uint32_t upper);
+FX_ENCODING_API int fxe_hex_dump(uint8_t *out, size_t capacity, const uint8_t *bytes, size_t length, const fxe_dump_options *options, size_t *written);
+FX_ENCODING_API int fxe_hex_dump_len(size_t length, const fxe_dump_options *options, size_t *result);
+FX_ENCODING_API int fxe_hex_dump_writer(fxe_write_fn write, void *context, const uint8_t *bytes, size_t length, const fxe_dump_options *options);
 /* Arbitrary-width wire values. The raw value is a packed little-endian byte array. */
-FXE_API int fxe_varint_encode(uint8_t *out, size_t capacity, const uint8_t *raw, uint32_t bits, uint32_t is_signed, size_t *written);
-FXE_API int fxe_varint_decode(uint8_t *raw, uint32_t bits, uint32_t is_signed, const uint8_t *bytes, size_t length, size_t *consumed);
-FXE_API int fxe_varint_encoded_len(const uint8_t *raw, uint32_t bits, uint32_t is_signed, size_t *result);
-FXE_API int fxe_varint_len(const uint8_t *bytes, size_t length, size_t *result);
-FXE_API int fxe_integer_fold(uint8_t *out, const uint8_t *raw, uint32_t bits, uint32_t inverse);
+FX_ENCODING_API int fxe_varint_encode(uint8_t *out, size_t capacity, const uint8_t *raw, uint32_t bits, uint32_t is_signed, size_t *written);
+FX_ENCODING_API int fxe_varint_decode(uint8_t *raw, uint32_t bits, uint32_t is_signed, const uint8_t *bytes, size_t length, size_t *consumed);
+FX_ENCODING_API int fxe_varint_encoded_len(const uint8_t *raw, uint32_t bits, uint32_t is_signed, size_t *result);
+FX_ENCODING_API int fxe_varint_len(const uint8_t *bytes, size_t length, size_t *result);
+FX_ENCODING_API int fxe_integer_fold(uint8_t *out, const uint8_t *raw, uint32_t bits, uint32_t inverse);
 /* MSB-first fields; cursor advances only on success. Initial bytes need not be zero. */
-FXE_API int fxe_bits_zeroes(uint8_t *out, size_t capacity, size_t *cursor, size_t count);
+FX_ENCODING_API int fxe_bits_zeroes(uint8_t *out, size_t capacity, size_t *cursor, size_t count);
 /* The small word-sized routines are defined in this header so that a caller
- * can inline them; native/fluxion_encoding.c compiles every one of them once
+ * can inline them; Implementation/fluxion_encoding.c compiles every one of them once
  * more as an exported symbol, for callers that cannot inline a header (a DLL
  * loaded by .NET, the web build). */
 #if defined(__GNUC__)
@@ -71,7 +73,7 @@ FXE_API int fxe_bits_zeroes(uint8_t *out, size_t capacity, size_t *cursor, size_
 # define FXEI_INLINE static inline
 #endif
 #if defined(FXE_EXPORT_INLINE)
-# define FXE_DEF FXE_API
+# define FXE_DEF FX_ENCODING_API
 #else
 # define FXE_DEF FXEI_INLINE
 #endif
@@ -176,16 +178,16 @@ FXE_DEF uint32_t fxe_bits_needed(uint64_t maximum) {
     return n;
 }
 /* Quantizers use IEEE f32 arithmetic; bits=1..32 (normal/rotation=2..32). */
-FXE_API int fxe_range_encode(float minimum, float maximum, uint32_t bits, float value, uint32_t *result);
-FXE_API int fxe_range_decode(float minimum, float maximum, uint32_t bits, uint32_t value, float *result);
-FXE_API int fxe_range_step(float minimum, float maximum, uint32_t bits, float *result);
-FXE_API int fxe_angle_encode(uint32_t bits, float radians, uint32_t *result);
-FXE_API int fxe_angle_decode(uint32_t bits, uint32_t value, float *result);
-FXE_API int fxe_normal_encode(uint32_t bits, const float vector[3], uint32_t result[2]);
-FXE_API int fxe_normal_decode(uint32_t bits, const uint32_t value[2], float result[3]);
+FX_ENCODING_API int fxe_range_encode(float minimum, float maximum, uint32_t bits, float value, uint32_t *result);
+FX_ENCODING_API int fxe_range_decode(float minimum, float maximum, uint32_t bits, uint32_t value, float *result);
+FX_ENCODING_API int fxe_range_step(float minimum, float maximum, uint32_t bits, float *result);
+FX_ENCODING_API int fxe_angle_encode(uint32_t bits, float radians, uint32_t *result);
+FX_ENCODING_API int fxe_angle_decode(uint32_t bits, uint32_t value, float *result);
+FX_ENCODING_API int fxe_normal_encode(uint32_t bits, const float vector[3], uint32_t result[2]);
+FX_ENCODING_API int fxe_normal_decode(uint32_t bits, const uint32_t value[2], float result[3]);
 /* Rotation code is {largest,x,y,z}, with the remaining components in original order. */
-FXE_API int fxe_rotation_encode(uint32_t bits, const float quaternion[4], uint32_t result[4]);
-FXE_API int fxe_rotation_decode(uint32_t bits, const uint32_t value[4], float result[4]);
+FX_ENCODING_API int fxe_rotation_encode(uint32_t bits, const float quaternion[4], uint32_t result[4]);
+FX_ENCODING_API int fxe_rotation_decode(uint32_t bits, const uint32_t value[4], float result[4]);
 #ifdef __cplusplus
 }
 #endif

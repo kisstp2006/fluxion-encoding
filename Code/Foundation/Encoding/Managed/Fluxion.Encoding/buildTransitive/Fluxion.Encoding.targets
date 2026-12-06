@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
     <FluxionEncodingRuntimeDir Condition="'$(FluxionEncodingRuntimeDir)' == '' and Exists('$(MSBuildThisFileDirectory)../runtimes')">$(MSBuildThisFileDirectory)../runtimes</FluxionEncodingRuntimeDir>
-    <FluxionEncodingRuntimeDir Condition="'$(FluxionEncodingRuntimeDir)' == ''">$(MSBuildThisFileDirectory)../../../zig-out/runtimes</FluxionEncodingRuntimeDir>
+    <FluxionEncodingRuntimeDir Condition="'$(FluxionEncodingRuntimeDir)' == ''">$(MSBuildThisFileDirectory)../../../../../../zig-out/runtimes</FluxionEncodingRuntimeDir>
     <FluxionEncodingBrowserObject Condition="'$(FluxionEncodingBrowserObject)' == '' and Exists('$(FluxionEncodingRuntimeDir)/browser-wasm/native/fluxion_encoding.o')">$(FluxionEncodingRuntimeDir)/browser-wasm/native/fluxion_encoding.o</FluxionEncodingBrowserObject>
-    <FluxionEncodingBrowserObject Condition="'$(FluxionEncodingBrowserObject)' == ''">$(MSBuildThisFileDirectory)../../../zig-out/browser-wasm/fluxion_encoding.o</FluxionEncodingBrowserObject>
+    <FluxionEncodingBrowserObject Condition="'$(FluxionEncodingBrowserObject)' == ''">$(MSBuildThisFileDirectory)../../../../../../zig-out/browser-wasm/fluxion_encoding.o</FluxionEncodingBrowserObject>
   </PropertyGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <NativeFileReference Include="$(FluxionEncodingBrowserObject)" />

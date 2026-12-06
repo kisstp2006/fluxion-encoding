@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CC0-1.0
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { loadEncoding } from '../web/fluxion_encoding.mjs';
+import { loadEncoding } from '../../../web/fluxion_encoding.mjs';
 const path = process.argv[2];
 const runtime = await loadEncoding(await fs.readFile(path));
 const api = runtime.exports;

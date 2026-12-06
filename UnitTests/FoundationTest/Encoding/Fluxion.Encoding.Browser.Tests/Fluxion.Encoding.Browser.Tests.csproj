@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- What a project under Managed/ gets from its Directory.Build.targets. -->
+  <Import Project="../../../../Code/Foundation/Encoding/Managed/Directory.Build.targets" />
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework><RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
@@ -7,8 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
-    <ProjectReference Include="../Fluxion.Encoding/Fluxion.Encoding.csproj" />
-    <ProjectReference Include="../../../fluxion-hash/managed/Fluxion.Hash/Fluxion.Hash.csproj" />
+    <ProjectReference Include="../../../../Code/Foundation/Encoding/Managed/Fluxion.Encoding/Fluxion.Encoding.csproj" />
+    <ProjectReference Include="../../../../../fluxion-hash/Code/Foundation/Hashing/Managed/Fluxion.Hash/Fluxion.Hash.csproj" />
   </ItemGroup>
-  <Import Project="../../../fluxion-hash/managed/Fluxion.Hash/buildTransitive/Fluxion.Hash.targets" />
+  <Import Project="../../../../../fluxion-hash/Code/Foundation/Hashing/Managed/Fluxion.Hash/buildTransitive/Fluxion.Hash.targets" />
 </Project>

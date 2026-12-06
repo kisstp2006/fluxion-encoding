@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC0-1.0
-"""Regenerate native/encoding_tables.inc; no generator is needed for a normal build.
+"""Regenerate Code/Foundation/Encoding/Implementation/encoding_tables.inc; no generator is needed for a normal build.
 
 Lookup tables for the codecs' whole-group loops: base64 character pairs for
 every 12-bit value and six-bit values pre-shifted to their place in a group
@@ -38,4 +38,4 @@ for name, digits in [('lower', '0123456789abcdef'), ('upper', '0123456789ABCDEF'
     for start in range(0, 256, 16):
         parts.append('    ' + ','.join(chars(digits[v >> 4] + digits[v & 15]) for v in range(start, start + 16)) + ',')
     parts.append('};')
-(Path(__file__).resolve().parents[1] / 'native/encoding_tables.inc').write_text('\n'.join(parts) + '\n')
+(Path(__file__).resolve().parents[1] / 'Code/Foundation/Encoding/Implementation/encoding_tables.inc').write_text('\n'.join(parts) + '\n')

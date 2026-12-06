@@ -360,10 +360,43 @@ const version = try r.take(u16);    // 1
 const payload = try r.take(u32);    // 0xDEADBEEF
 ```
 
+## Layout
+
+| Where | What |
+| --- | --- |
+| `Code/Foundation/Encoding/` | The public C header (`fluxion_encoding.h`) and its C++ wrapper. |
+| `Code/Foundation/Encoding/Implementation/` | The C core, and what it takes from a C library where there is none (`freestanding/`). |
+| `Code/Foundation/Encoding/Platform/Web/` | The allocator the WebAssembly build exports. |
+| `Code/Foundation/Encoding/C3/` | The C3 module. |
+| `Code/Foundation/Encoding/Managed/` | The C# binding (`Fluxion.Encoding`). |
+| `UnitTests/FoundationTest/Encoding/` | The C, C++, WebAssembly, C3 and C# tests. |
+| `src/`, `tests/` | The Zig API over the C core, and its tests and fixtures. |
+
+## From C3
+
+The C3 module is `Code/Foundation/Encoding/C3/fluxion_encoding.c3`,
+`module fluxion::foundation::encoding`, over the C core in
+`Code/Foundation/Encoding/fluxion_encoding.h`; link it against the static
+library that `zig build native` builds (`fluxion_encoding_static`). Output
+goes into the caller's buffer and comes back as the slice written, and a
+status is a fault:
+
+```c3
+import fluxion::foundation::encoding;
+
+char[64] text;
+String b64 = encoding::base64_encode(&text, "foobar")!;   // Zm9vYmFy
+char[64] bytes;
+char[] back = encoding::base64_decode(&bytes, b64)!;
+char[10] wire;
+usz n = encoding::varint_encode_u64(&wire, 300)!;        // AC 02
+```
+
 ## Build
 
 ```bash
 zig build test        # run the test suite
+zig build test-c3 -Dc3c=path/to/c3c   # the C3 module, against the static library
 zig build example     # build and run the demo tour
 zig build docs        # generate API docs into zig-out/docs
 zig build bench       # time encoding and decoding (-- --out encoding.json writes fluxion-bench-v1)

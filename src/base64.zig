@@ -119,6 +119,24 @@ pub fn encodeWriter(
     return encodeInto(w, bytes, options);
 }
 
+/// Encode into `w` through a scratch buffer, a run of whole groups at a time.
+/// Each run but the last is a whole number of lines, so the line ending the
+/// encoder would have put before the next character goes between runs.
+fn encodePieces(w: *std.Io.Writer, bytes: []const u8, options: EncodeOptions, opts: *const c.fxe_base64_encode_options) std.Io.Writer.Error!void {
+    var scratch: [4096]u8 = undefined;
+    const unit = if (options.line_length == 0) 3 else 3 * (options.line_length / std.math.gcd(options.line_length, 4));
+    const unit_out = encodedLen(unit, options) + options.line_ending.len;
+    if (unit_out > scratch.len) return bridge.stream(w, bytes, opts.*, c.fxe_base64_encode_writer);
+    const piece = unit * (scratch.len / unit_out);
+    var i: usize = 0;
+    while (i < bytes.len) : (i += piece) {
+        if (i != 0 and options.line_length != 0) try w.writeAll(options.line_ending);
+        var n: usize = 0;
+        if (c.fxe_base64_encode(&scratch, scratch.len, bytes[i..].ptr, @min(piece, bytes.len - i), opts, &n) != 0) unreachable;
+        try w.writeAll(scratch[0..n]);
+    }
+}
+
 /// Emit one character, breaking the line first if this one would not fit.
 fn emit(out: anytype, column: *usize, options: EncodeOptions, char: u8) !void {
     if (options.line_length != 0 and column.* == options.line_length) {
@@ -132,7 +150,14 @@ fn emit(out: anytype, column: *usize, options: EncodeOptions, char: u8) !void {
 /// The one encoding routine. `out` is anything with `writeByte` and
 /// `writeAll`: a `sink.Buffer`, a `sink.Counter`, or a `std.Io.Writer`.
 fn encodeInto(out: anytype, bytes: []const u8, options: EncodeOptions) !void {
-    if (!@inComptime()) return bridge.stream(out, bytes, bridge.base64Encode(options), c.fxe_base64_encode_writer);
+    if (!@inComptime()) {
+        const opts = bridge.base64Encode(options);
+        // A slice is filled by the C encoder in one call; a writer gets the
+        // output in pieces from a scratch buffer, not a call per character.
+        if (@TypeOf(out.*) == sink.Buffer) return bridge.encodeStatus(c.fxe_base64_encode, out, bytes, &opts);
+        if (@TypeOf(out) == *std.Io.Writer) return encodePieces(out, bytes, options, &opts);
+        return bridge.stream(out, bytes, opts, c.fxe_base64_encode_writer);
+    }
     const chars = options.alphabet.chars();
     var column: usize = 0;
 
@@ -546,6 +571,27 @@ test "encodeWriter matches encode" {
         try encode(&buf, "any carnal pleasure", options),
         w.buffered(),
     );
+}
+
+test "encodeWriter matches encode across runs and line lengths" {
+    // Long enough for several runs through the writer's scratch buffer, with
+    // line lengths that do and do not divide a group, and one longer than a run.
+    var bytes: [9000]u8 = undefined;
+    var prng = std.Random.DefaultPrng.init(0xb64_0001);
+    prng.random().bytes(&bytes);
+    for ([_]usize{ 0, 1, 3, 4, 5, 64, 76, 1000, 5000, 9000 }) |line_length| {
+        for ([_][]const u8{ "\r\n", "", "<-->" }) |line_ending| {
+            for ([_]usize{ 0, 1, 2, 3, 3070, 3071, 3072, 9000 }) |n| {
+                const options: EncodeOptions = .{ .padding = n % 2 == 0, .line_length = line_length, .line_ending = line_ending };
+                const expected = try encodeAlloc(testing.allocator, bytes[0..n], options);
+                defer testing.allocator.free(expected);
+                var allocating: std.Io.Writer.Allocating = .init(testing.allocator);
+                defer allocating.deinit();
+                try encodeWriter(&allocating.writer, bytes[0..n], options);
+                try testing.expectEqualStrings(expected, allocating.written());
+            }
+        }
+    }
 }
 
 test "isValid" {

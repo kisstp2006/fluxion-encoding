@@ -1,5 +1,22 @@
 // SPDX-License-Identifier: CC0-1.0
 pub const api = @import("c_api");
+/// The word-sized routines the header defines inline (endian, zigzag, 64-bit
+/// varints, bit fields). An optimised build calls the translated copy, which
+/// inlines; a debug build would run that copy unoptimised, so it calls the C
+/// library's exported copy instead, which is built optimised whatever the mode.
+pub const word = if (@import("builtin").mode == .debug) struct {
+    pub extern fn fxe_endian_swap(bytes: [*c]u8, width: usize) c_int;
+    pub extern fn fxe_endian_read(raw: [*c]u8, width: usize, bytes: [*c]const u8, length: usize, offset: usize, order: u32) c_int;
+    pub extern fn fxe_endian_write(out: [*c]u8, capacity: usize, offset: usize, raw: [*c]const u8, width: usize, order: u32) c_int;
+    pub extern fn fxe_zigzag(raw: u64, bits: u32) u64;
+    pub extern fn fxe_unzigzag(value: u64, bits: u32) u64;
+    pub extern fn fxe_varint_encoded_len_u64(value: u64) usize;
+    pub extern fn fxe_varint_encode_u64(out: [*c]u8, capacity: usize, value: u64, written: [*c]usize) c_int;
+    pub extern fn fxe_varint_decode_u64(value: [*c]u64, bits: u32, bytes: [*c]const u8, length: usize, consumed: [*c]usize) c_int;
+    pub extern fn fxe_bits_write(out: [*c]u8, capacity: usize, cursor: [*c]usize, value: u64, count: u32) c_int;
+    pub extern fn fxe_bits_read(bytes: [*c]const u8, length: usize, cursor: [*c]usize, count: u32, value: [*c]u64) c_int;
+    pub extern fn fxe_bits_needed(maximum: u64) u32;
+} else api;
 pub fn base64Encode(o: anytype) api.fxe_base64_encode_options {
     return .{ .url_safe = @intFromBool(o.alphabet == .url_safe), .padding = @intFromBool(o.padding), .line_length = o.line_length, .line_ending = o.line_ending.ptr, .line_ending_length = o.line_ending.len };
 }
@@ -37,6 +54,18 @@ pub fn stream(out: anytype, bytes: []const u8, options: anytype, comptime functi
     const rc = function(Context.write, &ctx, bytes.ptr, bytes.len, &options);
     if (ctx.failure) |err| return err;
     if (rc != 0) @panic("invalid encoding options or output size overflow");
+}
+/// Encode into a `sink.Buffer` with one call of the C encoder; it fills what
+/// fits, as writing a character at a time would, and says if that was not all.
+pub fn encodeStatus(comptime function: anytype, out: anytype, bytes: []const u8, options: anytype) error{NoSpaceLeft}!void {
+    var n: usize = 0;
+    const status = function(out.out[out.len..].ptr, out.out.len - out.len, bytes.ptr, bytes.len, options, &n);
+    out.len += n;
+    switch (status) {
+        0 => {},
+        1 => return error.NoSpaceLeft,
+        else => @panic("invalid encoding options or output size overflow"),
+    }
 }
 pub const DecodeError = error{ InvalidCharacter, InvalidPadding, Truncated, NonCanonical, OddLength, NoSpaceLeft };
 pub fn decodeStatus(status: c_int) DecodeError!void {

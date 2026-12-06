@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: CC0-1.0
+/* Also emits every header-inline function as an exported symbol. */
+#define FXE_EXPORT_INLINE
 #include "fluxion_encoding.h"
 #include <string.h>
 #include <math.h>
@@ -37,9 +39,8 @@ int fxe_base64_encoded_len(size_t n,const fxe_base64_encode_options *o,size_t *r
     if(o->line_length && total) { TRY(mul((total-1)/o->line_length,o->line_ending_length,&extra));TRY(add(total,extra,&total)); }
     *r=total;return 0;
 }
-static int b64_encode(sink *s,const uint8_t *p,size_t n,const fxe_base64_encode_options *o) {
-    if(!o)o=&b64_default;if(!valid(p,n)||!valid(o->line_ending,o->line_ending_length))return FXE_INVALID_ARGUMENT;
-    const char *alphabet=o->url_safe?"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_":"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/* Character by character: what a writer or a too-small buffer sees. */
+static int b64_encode_slow(sink *s,const uint8_t *p,size_t n,const fxe_base64_encode_options *o,const char *alphabet) {
     size_t col=0,i=0;
     while(i<n) {
         size_t remain=n-i;uint32_t x=(uint32_t)p[i]<<16;
@@ -48,6 +49,58 @@ static int b64_encode(sink *s,const uint8_t *p,size_t n,const fxe_base64_encode_
         if(remain>1) { TRY(b64_emit(s,(uint8_t)alphabet[(x>>6)&63],&col,o)); } else if(o->padding) { TRY(b64_emit(s,'=',&col,o)); }
         if(remain>2) { TRY(b64_emit(s,(uint8_t)alphabet[x&63],&col,o)); } else if(o->padding) { TRY(b64_emit(s,'=',&col,o)); }
         i+=remain<3?remain:3;
+    }
+    return 0;
+}
+static const char b64_standard[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static const char b64_url[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+/* Generated lookup tables for the whole-group loops (tools/generate_tables.py). */
+#include "encoding_tables.inc"
+/* Whole groups, three bytes to four characters, straight into d: two
+ * characters per table entry, twelve bits at a time. */
+static size_t b64_groups(uint8_t *d,const uint8_t *p,size_t groups,const char (*pairs)[2]) {
+    for(size_t g=0;g<groups;++g,p+=3,d+=4) {
+        const uint32_t x=(uint32_t)p[0]<<16|(uint32_t)p[1]<<8|p[2];
+        memcpy(d,pairs[x>>12],2);memcpy(d+2,pairs[x&4095],2);
+    }
+    return groups*4;
+}
+/* The last one or two bytes, padded as the options say. */
+static size_t b64_tail(uint8_t *d,const uint8_t *p,size_t remain,const char *a,uint32_t padding) {
+    uint32_t x=(uint32_t)p[0]<<16;if(remain>1)x|=(uint32_t)p[1]<<8;
+    size_t k=0;d[k++]=(uint8_t)a[x>>18];d[k++]=(uint8_t)a[(x>>12)&63];
+    if(remain>1)d[k++]=(uint8_t)a[(x>>6)&63];else if(padding)d[k++]='=';
+    if(padding)d[k++]='=';
+    return k;
+}
+/* A run of characters, with a line ending before any character that would
+ * start past the line length - where b64_emit puts it. */
+static int b64_lines(sink *s,const uint8_t *chars,size_t k,size_t *column,const fxe_base64_encode_options *o) {
+    while(k) {
+        if(*column==o->line_length) { TRY(emit(s,o->line_ending,o->line_ending_length));*column=0; }
+        size_t run=o->line_length-*column;if(run>k)run=k;
+        TRY(emit(s,chars,run));chars+=run;k-=run;*column+=run;
+    }
+    return 0;
+}
+static int b64_encode(sink *s,const uint8_t *p,size_t n,const fxe_base64_encode_options *o) {
+    if(!o)o=&b64_default;if(!valid(p,n)||!valid(o->line_ending,o->line_ending_length))return FXE_INVALID_ARGUMENT;
+    const char *alphabet=o->url_safe?b64_url:b64_standard;
+    const char (*pairs)[2]=o->url_safe?b64_pairs_url:b64_pairs_standard;
+    size_t need;
+    /* A writer sees every character on its own, and a buffer that runs out
+     * keeps what fitted: both as the slow path has always done it. */
+    if(s->write || s->measure || fxe_base64_encoded_len(n,o,&need) || need>s->capacity-s->length) return b64_encode_slow(s,p,n,o,alphabet);
+    if(!o->line_length) {
+        uint8_t *d=s->out+s->length;size_t k=b64_groups(d,p,n/3,pairs);
+        if(n%3)k+=b64_tail(d+k,p+n/3*3,n%3,alphabet,o->padding);
+        s->length+=k;return 0;
+    }
+    uint8_t block[1024];size_t column=0;
+    for(size_t i=0;i<n;) {
+        size_t take=n-i<768?n-i:768,k=b64_groups(block,p+i,take/3,pairs);
+        if(take%3)k+=b64_tail(block+k,p+i+take/3*3,take%3,alphabet,o->padding);
+        i+=take;TRY(b64_lines(s,block,k,&column,o));
     }
     return 0;
 }
@@ -63,7 +116,25 @@ static int b64_flush(sink *s,const uint8_t g[4],size_t count,uint32_t canonical)
 static int b64_decode(sink *s,const uint8_t *p,size_t n,const fxe_base64_decode_options *o) {
     if(!o)o=&b64_decode_default;if(!valid(p,n)||o->padding>2)return FXE_INVALID_ARGUMENT;
     uint8_t g[4]={0};size_t count=0,pad=0;int closed=0;
+    const uint32_t (*table)[256]=o->url_safe?b64_values_url:b64_values_standard;
     for(size_t i=0;i<n;++i) {
+        if(!count && !pad && !closed) {
+            /* Whole groups of four alphabet characters, as many as there are
+             * (and, into a buffer, as fit whole); anything else - whitespace,
+             * padding, a bad character, a short buffer - is left to the
+             * character-at-a-time loop below, from where it starts. */
+            size_t groups=(n-i)/4,done=0;
+            if(!s->measure) { size_t fit=(s->capacity-s->length)/3;if(groups>fit)groups=fit; }
+            uint8_t *d=s->measure?NULL:s->out+s->length;
+            const uint8_t *q=p+i;
+            if(d) for(;done<groups;++done,q+=4,d+=3) {
+                /* Each value already in its place; bit 31 marks a non-alphabet character. */
+                const uint32_t x=table[0][q[0]]|table[1][q[1]]|table[2][q[2]]|table[3][q[3]];
+                if(x>>31)break;
+                d[0]=(uint8_t)(x>>16);d[1]=(uint8_t)(x>>8);d[2]=(uint8_t)x;
+            } else for(;done<groups;++done,q+=4) if((table[0][q[0]]|table[1][q[1]]|table[2][q[2]]|table[3][q[3]])>>31)break;
+            s->length+=done*3;i+=done*4;if(i>=n)break;
+        }
         uint8_t c=p[i];if(o->ignore_whitespace && whitespace(c))continue;if(closed)return FXE_INVALID_PADDING;
         if(c=='=') {
             if(o->padding==FXE_PADDING_FORBID || count+pad<2)return FXE_INVALID_PADDING;
@@ -76,6 +147,13 @@ static int b64_decode(sink *s,const uint8_t *p,size_t n,const fxe_base64_decode_
     if(!count)return 0;if(count==1)return FXE_TRUNCATED;if(o->padding==FXE_PADDING_REQUIRE)return FXE_INVALID_PADDING;
     return b64_flush(s,g,count,o->canonical);
 }
+#define HEX_ROW(x) x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+static const int8_t hex_values[256]={
+    HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1),
+    0,1,2,3,4,5,6,7,8,9,-1,-1,-1,-1,-1,-1,
+    -1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,HEX_ROW(-1),
+    -1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,HEX_ROW(-1),
+    HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1),HEX_ROW(-1) };
 int fxe_hex_digit_value(uint8_t c) { if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;if(c>='A'&&c<='F')return c-'A'+10;return -1; }
 uint8_t fxe_hex_digit_char(uint32_t v,uint32_t upper) { return v<16?(uint8_t)digits(upper)[v]:0; }
 int fxe_hex_encoded_len(size_t n,const fxe_hex_encode_options *o,size_t *r) {
@@ -84,14 +162,41 @@ int fxe_hex_encoded_len(size_t n,const fxe_hex_encode_options *o,size_t *r) {
 }
 static int hex_encode(sink *s,const uint8_t *p,size_t n,const fxe_hex_encode_options *o) {
     if(!o)o=&hex_default;if(!valid(p,n)||!valid(o->separator,o->separator_length))return FXE_INVALID_ARGUMENT;
-    const char *d=digits(o->upper);
+    const char *d=digits(o->upper);size_t need;
+    if(!s->write && !s->measure && !fxe_hex_encoded_len(n,o,&need) && need<=s->capacity-s->length) {
+        /* All of it fits: no check per character. */
+        uint8_t *q=s->out+s->length;
+        const char (*pairs)[2]=o->upper?hex_pairs_upper:hex_pairs_lower;
+        if(!o->separator_length) for(size_t i=0;i<n;++i,q+=2)memcpy(q,pairs[p[i]],2);
+        else for(size_t i=0;i<n;++i) {
+            if(i) { memcpy(q,o->separator,o->separator_length);q+=o->separator_length; }
+            memcpy(q,pairs[p[i]],2);q+=2;
+        }
+        s->length+=need;return 0;
+    }
     for(size_t i=0;i<n;++i) { if(i) { TRY(emit(s,o->separator,o->separator_length)); }TRY(byte(s,(uint8_t)d[p[i]>>4]));TRY(byte(s,(uint8_t)d[p[i]&15])); }return 0;
 }
 static int contains(const uint8_t *p,size_t n,uint8_t c) { for(size_t i=0;i<n;++i)if(p[i]==c)return 1;return 0; }
 static int hex_decode(sink *s,const uint8_t *p,size_t n,const fxe_hex_decode_options *o) {
     if(!o)o=&hex_decode_default;if(!valid(p,n)||!valid(o->separators,o->separators_length))return FXE_INVALID_ARGUMENT;
     int high=-1;
+    /* A separator that is also a digit is skipped, not read: no fast path then. */
+    int fast=1;for(size_t i=0;i<o->separators_length;++i)if(hex_values[o->separators[i]]>=0)fast=0;
     for(size_t i=0;i<n;++i) {
+        if(fast && high<0) {
+            /* Pairs of digits, as many as there are (and, into a buffer, as
+             * fit); anything else is left to the loop below. */
+            size_t pairs=(n-i)/2,done=0;
+            if(!s->measure) { size_t fit=s->capacity-s->length;if(pairs>fit)pairs=fit; }
+            uint8_t *d=s->measure?NULL:s->out+s->length;
+            const uint8_t *q=p+i;
+            if(d) for(;done<pairs;++done,q+=2) {
+                const int32_t h=hex_values[q[0]],l=hex_values[q[1]];
+                if((h|l)<0)break;
+                d[done]=(uint8_t)(h<<4|l);
+            } else for(;done<pairs;++done,q+=2) if((hex_values[q[0]]|hex_values[q[1]])<0)break;
+            s->length+=done;i+=done*2;if(i>=n)break;
+        }
         uint8_t c=p[i];if((o->ignore_whitespace && whitespace(c)) || (o->separators_length && contains(o->separators,o->separators_length,c)))continue;
         int v=fxe_hex_digit_value(c);if(v<0)return FXE_INVALID_CHARACTER;
         if(high<0)high=v;else { TRY(byte(s,(uint8_t)((high<<4)|v)));high=-1; }
@@ -152,17 +257,6 @@ int fxe_hex_dump_len(size_t n,const fxe_dump_options *o,size_t *r) {
     }
     *r=total;return 0;
 }
-int fxe_endian_read(uint8_t *raw,size_t width,const uint8_t *p,size_t n,size_t offset,uint32_t order) {
-    if(!valid(raw,width)||!valid(p,n)||order>1)return FXE_INVALID_ARGUMENT;
-    if(offset>n||width>n-offset)return FXE_UNEXPECTED_END;
-    if(width)memmove(raw,p+offset,width);if(order==FXE_BIG)return fxe_endian_swap(raw,width);return 0;
-}
-int fxe_endian_write(uint8_t *out,size_t cap,size_t offset,const uint8_t *raw,size_t width,uint32_t order) {
-    if(!valid(out,cap)||!valid(raw,width)||order>1)return FXE_INVALID_ARGUMENT;
-    if(offset>cap||width>cap-offset)return FXE_NO_SPACE;
-    if(width)memmove(out+offset,raw,width);if(order==FXE_BIG && width)return fxe_endian_swap(out+offset,width);return 0;
-}
-int fxe_endian_swap(uint8_t *p,size_t n) { if(!valid(p,n))return FXE_INVALID_ARGUMENT;for(size_t i=0;i<n/2;++i) { uint8_t c=p[i];p[i]=p[n-1-i];p[n-1-i]=c; }return 0; }
 static uint32_t bit_at(const uint8_t *p,uint64_t bit) { return (p[bit/8]>>(bit%8))&1; }
 static uint32_t folded_bit(const uint8_t *p,uint32_t bits,uint32_t sign,uint32_t bit) {
     if(!sign)return bit_at(p,bit);uint32_t negative=bit_at(p,bits-1);return (bit?bit_at(p,bit-1):0)^negative;
@@ -204,25 +298,10 @@ int fxe_integer_fold(uint8_t *out,const uint8_t *raw,uint32_t bits,uint32_t inve
     }
     if(bits%8)out[width-1]&=(uint8_t)((1u<<(bits%8))-1);return 0;
 }
-static uint64_t mask64(uint32_t bits) { return bits==64?UINT64_MAX:((UINT64_C(1)<<bits)-1); }
-uint64_t fxe_zigzag(uint64_t raw,uint32_t bits) { if(!bits||bits>64)return 0;return ((raw<<1) ^ (UINT64_C(0)-((raw>>(bits-1))&1)))&mask64(bits); }
-uint64_t fxe_unzigzag(uint64_t v,uint32_t bits) { if(!bits||bits>64)return 0;return ((v>>1)^(UINT64_C(0)-(v&1)))&mask64(bits); }
-static int bit_room(size_t n,size_t cursor,size_t count) { return n<=SIZE_MAX/8 && cursor<=n*8 && count<=n*8-cursor; }
-int fxe_bits_write(uint8_t *p,size_t n,size_t *cursor,uint64_t value,uint32_t count) {
-    if(!cursor||!valid(p,n)||count<1||count>64)return FXE_INVALID_ARGUMENT;
-    if(!bit_room(n,*cursor,count))return FXE_NO_SPACE;
-    for(uint32_t left=count;left>0;--left) { size_t i=*cursor/8;uint32_t used=(uint32_t)(*cursor%8);if(!used)p[i]=0;p[i]|=(uint8_t)(((value>>(left-1))&1)<<(7-used));++*cursor; }return 0;
-}
-int fxe_bits_read(const uint8_t *p,size_t n,size_t *cursor,uint32_t count,uint64_t *value) {
-    if(!cursor||!value||!valid(p,n)||count<1||count>64)return FXE_INVALID_ARGUMENT;
-    if(!bit_room(n,*cursor,count))return FXE_UNEXPECTED_END;uint64_t raw=0;
-    for(uint32_t i=0;i<count;++i) { raw=(raw<<1)|((p[*cursor/8]>>(7-*cursor%8))&1);++*cursor; }*value=raw;return 0;
-}
 int fxe_bits_zeroes(uint8_t *p,size_t n,size_t *cursor,size_t count) {
-    if(!cursor||!valid(p,n))return FXE_INVALID_ARGUMENT;if(!bit_room(n,*cursor,count))return FXE_NO_SPACE;
+    if(!cursor||!valid(p,n))return FXE_INVALID_ARGUMENT;if(!fxei_bit_room(n,*cursor,count))return FXE_NO_SPACE;
     while(count) { uint32_t take=count>64?64:(uint32_t)count;TRY(fxe_bits_write(p,n,cursor,0,take));count-=take; }return 0;
 }
-uint32_t fxe_bits_needed(uint64_t v) { uint32_t n=1;while(v>>=1)++n;return n; }
 static int range_valid(float a,float b,uint32_t bits) { return bits>=1&&bits<=32&&isfinite(a)&&isfinite(b)&&b>a&&isfinite(b-a); }
 static uint32_t top(uint32_t bits) { return bits==32?UINT32_MAX:(1u<<bits)-1; }
 int fxe_range_step(float a,float b,uint32_t bits,float *r) { if(!r||!range_valid(a,b,bits))return FXE_INVALID_ARGUMENT;*r=(b-a)/(float)top(bits);return 0; }

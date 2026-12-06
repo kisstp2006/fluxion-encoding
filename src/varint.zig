@@ -58,6 +58,13 @@ fn fromBytes(comptime T: type, raw: anytype) T {
     return value;
 }
 
+/// The value a varint of `T` spells, as a word: zigzagged if `T` is signed.
+/// For types of at most 64 bits.
+fn word(comptime T: type, value: T) u64 {
+    const raw: Unsigned(T) = @bitCast(value);
+    return if (@typeInfo(T).int.signedness == .signed) bridge.word.fxe_zigzag(raw, @bitSizeOf(T)) else raw;
+}
+
 fn Unsigned(comptime T: type) type {
     return @Int(.unsigned, @typeInfo(T).int.bits);
 }
@@ -70,6 +77,9 @@ pub fn maxLen(comptime T: type) usize {
 /// Fold a signed value onto an unsigned one so that small magnitudes stay
 /// small: `0, -1, 1, -2, 2` become `0, 1, 2, 3, 4`.
 pub fn zigzag(comptime T: type, value: T) Unsigned(T) {
+    if (!@inComptime() and @bitSizeOf(T) <= 64) {
+        return @truncate(bridge.word.fxe_zigzag(@as(Unsigned(T), @bitCast(value)), @bitSizeOf(T)));
+    }
     if (!@inComptime()) {
         const raw = rawBytes(T, value);
         var folded: [raw.len]u8 = undefined;
@@ -85,6 +95,9 @@ pub fn zigzag(comptime T: type, value: T) Unsigned(T) {
 
 /// The inverse of `zigzag`.
 pub fn unzigzag(comptime T: type, value: Unsigned(T)) T {
+    if (!@inComptime() and @bitSizeOf(T) <= 64) {
+        return @bitCast(@as(Unsigned(T), @truncate(bridge.word.fxe_unzigzag(value, @bitSizeOf(T)))));
+    }
     if (!@inComptime()) {
         const raw = rawBytes(Unsigned(T), value);
         var folded: [raw.len]u8 = undefined;
@@ -99,6 +112,7 @@ pub fn unzigzag(comptime T: type, value: Unsigned(T)) T {
 
 /// Exactly how many bytes `encode` writes for `value`.
 pub fn encodedLen(comptime T: type, value: T) usize {
+    if (!@inComptime() and @bitSizeOf(T) <= 64) return bridge.word.fxe_varint_encoded_len_u64(word(T, value));
     if (!@inComptime()) {
         const raw = rawBytes(T, value);
         var n: usize = 0;
@@ -116,6 +130,14 @@ pub fn encodedLen(comptime T: type, value: T) usize {
 
 /// Encode `value` into the front of `out`, returning how many bytes it took.
 pub fn encode(comptime T: type, out: []u8, value: T) WriteError!usize {
+    if (!@inComptime() and @bitSizeOf(T) <= 64) {
+        var n: usize = 0;
+        switch (bridge.word.fxe_varint_encode_u64(out.ptr, out.len, word(T, value), &n)) {
+            0 => return n,
+            1 => return error.NoSpaceLeft,
+            else => unreachable,
+        }
+    }
     if (!@inComptime()) {
         const raw = rawBytes(T, value);
         var n: usize = 0;
@@ -150,6 +172,18 @@ pub fn encode(comptime T: type, out: []u8, value: T) WriteError!usize {
 /// decodes to the value it spells, the way Protocol Buffers reads it. Only
 /// bits that would not fit in `T` are an error.
 pub fn decode(comptime T: type, bytes: []const u8) ReadError!Decoded(T) {
+    if (!@inComptime() and @bitSizeOf(T) <= 64) {
+        var raw: u64 = 0;
+        var n: usize = 0;
+        switch (bridge.word.fxe_varint_decode_u64(&raw, @bitSizeOf(T), bytes.ptr, bytes.len, &n)) {
+            0 => {},
+            7 => return error.UnexpectedEnd,
+            8 => return error.Overflow,
+            else => unreachable,
+        }
+        if (@typeInfo(T).int.signedness == .signed) raw = bridge.word.fxe_unzigzag(raw, @bitSizeOf(T));
+        return .{ .value = @bitCast(@as(Unsigned(T), @truncate(raw))), .len = n };
+    }
     if (!@inComptime()) {
         var raw: [(@bitSizeOf(T) + 7) / 8]u8 = undefined;
         var n: usize = 0;
@@ -345,4 +379,34 @@ test "redundant encodings decode to what they spell" {
         @as(u64, std.math.maxInt(u64)),
         (try decode(u64, &.{ 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01 })).value,
     );
+}
+
+test "every width up to 64 bits matches plain LEB128" {
+    var prng = std.Random.DefaultPrng.init(0x1eb_0128);
+    const random = prng.random();
+    inline for (.{ u1, u7, u8, i8, u13, i13, u32, i33, u63, i63, u64, i64 }) |T| {
+        for (0..500) |_| {
+            const value: T = @bitCast(@as(Unsigned(T), @truncate(random.int(u64) >> random.uintAtMost(u6, 63))));
+            var rest: u64 = if (@typeInfo(T).int.signedness == .signed) referenceZigzag(T, value) else @as(Unsigned(T), @bitCast(value));
+            var expected: [10]u8 = undefined;
+            var n: usize = 0;
+            while (true) : (n += 1) {
+                expected[n] = @as(u8, @truncate(rest & 0x7F)) | if (rest >= 0x80) @as(u8, 0x80) else 0;
+                rest >>= 7;
+                if (expected[n] & 0x80 == 0) break;
+            }
+            n += 1;
+            var out: [10]u8 = undefined;
+            try testing.expectEqual(n, try encode(T, &out, value));
+            try testing.expectEqual(n, encodedLen(T, value));
+            try testing.expectEqualSlices(u8, expected[0..n], out[0..n]);
+            try testing.expectEqual(value, (try decode(T, out[0..n])).value);
+            if (n > 1) try testing.expectError(error.UnexpectedEnd, decode(T, out[0 .. n - 1]));
+        }
+    }
+}
+
+fn referenceZigzag(comptime T: type, value: T) Unsigned(T) {
+    const raw: Unsigned(T) = @bitCast(value);
+    return (raw << 1) ^ @as(Unsigned(T), @bitCast(value >> (@bitSizeOf(T) - 1)));
 }

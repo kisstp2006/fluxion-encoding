@@ -36,7 +36,7 @@ pub fn byteLen(bit_count: usize) usize {
 /// How many bits it takes to hold every value from `0` to `max_value`. Zero
 /// still costs one bit, since a field has to be written to be read back.
 pub fn needed(max_value: u64) u16 {
-    if (!@inComptime()) return @intCast(c.fxe_bits_needed(max_value));
+    if (!@inComptime()) return @intCast(bridge.word.fxe_bits_needed(max_value));
     return if (max_value == 0) 1 else 64 - @clz(max_value);
 }
 
@@ -112,7 +112,7 @@ pub const Writer = struct {
 
         const raw = toRaw(T, value);
         if (!@inComptime()) {
-            if (c.fxe_bits_write(self.bytes.ptr, self.bytes.len, &self.bit, raw, count) != 0) unreachable;
+            if (bridge.word.fxe_bits_write(self.bytes.ptr, self.bytes.len, &self.bit, raw, count) != 0) unreachable;
             return;
         }
         var left = count;
@@ -229,7 +229,7 @@ pub const Reader = struct {
 
         var raw: u64 = 0;
         if (!@inComptime()) {
-            if (c.fxe_bits_read(self.bytes.ptr, self.bytes.len, &self.bit, count, &raw) != 0) unreachable;
+            if (bridge.word.fxe_bits_read(self.bytes.ptr, self.bytes.len, &self.bit, count, &raw) != 0) unreachable;
             return fromRaw(T, raw);
         }
         var left = count;

@@ -21,7 +21,7 @@ pub fn build(b: *std.Build) void {
     mod.addImport("c_api", cApi(b, target, optimize));
     // What the C takes from the C library where there is none: wasm32-freestanding.
     if (target.result.os.tag == .freestanding) mod.addIncludePath(b.path("native/freestanding"));
-    mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
+    mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = coreFlags(optimize, false) });
     if (target.result.os.tag != .freestanding) mod.linkSystemLibrary("m", .{});
 
     // zig build test
@@ -62,6 +62,31 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(compat_tests).step);
     addNative(b, target, optimize, test_step, platform);
 
+    // zig build bench [-- --out encoding.json]: base64, hex, varints, records,
+    // bits and quantisers timed on data made from a fixed seed. Always
+    // optimised, the C core included: a debug build's timings say nothing.
+    const bench_optimize: std.lang.Optimize = if (optimize == .debug) .fast else optimize;
+    const bench_lib = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = bench_optimize,
+        .link_libc = target.result.os.tag != .freestanding,
+    });
+    bench_lib.addIncludePath(b.path("include"));
+    bench_lib.addImport("c_api", cApi(b, target, bench_optimize));
+    bench_lib.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
+    if (target.result.os.tag != .freestanding) bench_lib.linkSystemLibrary("m", .{});
+    const bench = b.addExecutable(.{ .name = "fluxion-encoding-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/bench.zig"),
+        .target = target,
+        .optimize = bench_optimize,
+        .imports = &.{.{ .name = "fluxion_encoding", .module = bench_lib }},
+    }) });
+    platform.apply(b, bench, false);
+    const run_bench = b.addRunArtifact(bench);
+    run_bench.addPassthruArgs();
+    b.step("bench", "Time encoding and decoding").dependOn(&run_bench.step);
+
     // The library as a browser build has it - wasm32-freestanding, no C
     // library under it - built, linked and never run: see tests/wasm_check.zig.
     const wasm = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
@@ -69,7 +94,7 @@ pub fn build(b: *std.Build) void {
     wasm_mod.addIncludePath(b.path("include"));
     wasm_mod.addIncludePath(b.path("native/freestanding"));
     wasm_mod.addImport("c_api", cApi(b, wasm, .small));
-    wasm_mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
+    wasm_mod.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = coreFlags(optimize, false) });
     const wasm_check = b.addExecutable(.{ .name = "fluxion-encoding-wasm-check", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/wasm_check.zig"),
         .target = wasm,
@@ -81,6 +106,19 @@ pub fn build(b: *std.Build) void {
     _ = wasm_check.getEmittedBin();
     test_step.dependOn(&wasm_check.step);
 }
+/// The C core's compiler flags. A debug build still gets the core optimised:
+/// the engine runs debug builds in the editor, and the codecs at -O0 are an
+/// order of magnitude slower. Zig puts these flags after its own -O0, so -O2
+/// wins; debug info and the sanitizer stay as the mode has them.
+fn coreFlags(optimize: std.lang.Optimize, shared: bool) []const []const u8 {
+    const debug = optimize == .debug;
+    if (shared) return if (debug)
+        &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "-DFX_ENCODING_SHARED", "-DFX_ENCODING_BUILD", "-O2" }
+    else
+        &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "-DFX_ENCODING_SHARED", "-DFX_ENCODING_BUILD" };
+    return if (debug) &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "-O2" } else &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" };
+}
+
 /// The library's C API as Zig sees it: its header translated, which is what
 /// `@cImport` of it was before Zig took that builtin away.
 fn cApi(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
@@ -98,7 +136,7 @@ fn cApi(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opti
 fn module(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, shared: bool) *std.Build.Module {
     const m = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .pic = true });
     m.addIncludePath(b.path("include"));
-    m.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = if (shared) &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "-DFX_ENCODING_SHARED", "-DFX_ENCODING_BUILD" } else &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off" } });
+    m.addCSourceFile(.{ .file = b.path("native/fluxion_encoding.c"), .flags = coreFlags(optimize, shared) });
     if (shared or target.result.cpu.arch.isWasm()) m.linkSystemLibrary("m", .{});
     return m;
 }
@@ -168,6 +206,7 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     browser.addDirectoryArg2(b.path("include"), .{});
     browser.addArg("--output");
     browser.addFileInput(b.path("include/fluxion_encoding.h"));
+    browser.addFileInput(b.path("native/encoding_tables.inc"));
     const browser_object = browser.addOutputFileArg2("fluxion_encoding.o", .{});
     b.step("browser-native", "Build the C object for .NET browser-wasm with Emscripten, driven by Zig").dependOn(&b.addInstallFile(browser_object, "browser-wasm/fluxion_encoding.o").step);
     const cpp = b.addSystemCommand(&.{python});
@@ -183,6 +222,7 @@ fn addNative(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     cpp.addArg("--output");
     cpp.addFileInput(b.path("include/fluxion_encoding.h"));
     cpp.addFileInput(b.path("include/fluxion_encoding.hpp"));
+    cpp.addFileInput(b.path("native/encoding_tables.inc"));
     const cpp_js = cpp.addOutputFileArg2("encoding-cpp-web.mjs", .{});
     const node = b.option([]const u8, "node", "Node executable for WebAssembly tests") orelse "node";
     const cpp_run = b.addSystemCommand(&.{node});

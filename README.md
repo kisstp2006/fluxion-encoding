@@ -366,6 +366,7 @@ const payload = try r.take(u32);    // 0xDEADBEEF
 zig build test        # run the test suite
 zig build example     # build and run the demo tour
 zig build docs        # generate API docs into zig-out/docs
+zig build bench       # time encoding and decoding (-- --out encoding.json writes fluxion-bench-v1)
 ```
 
 ## Requirements

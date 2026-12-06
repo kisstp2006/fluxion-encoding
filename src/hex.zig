@@ -114,10 +114,33 @@ pub fn encodeWriter(
     return encodeInto(w, bytes, options);
 }
 
+/// Encode into `w` through a scratch buffer, a run of bytes at a time, with
+/// the separator the encoder would have put between two bytes between runs.
+fn encodePieces(w: *std.Io.Writer, bytes: []const u8, options: EncodeOptions, opts: *const c.fxe_hex_encode_options) std.Io.Writer.Error!void {
+    var scratch: [4096]u8 = undefined;
+    const per_byte = 2 + options.separator.len;
+    if (per_byte > scratch.len) return bridge.stream(w, bytes, opts.*, c.fxe_hex_encode_writer);
+    const piece = scratch.len / per_byte;
+    var i: usize = 0;
+    while (i < bytes.len) : (i += piece) {
+        if (i != 0) try w.writeAll(options.separator);
+        var n: usize = 0;
+        if (c.fxe_hex_encode(&scratch, scratch.len, bytes[i..].ptr, @min(piece, bytes.len - i), opts, &n) != 0) unreachable;
+        try w.writeAll(scratch[0..n]);
+    }
+}
+
 /// The one encoding routine. `out` is anything with `writeByte` and
 /// `writeAll`: a `sink.Buffer`, a `sink.Counter`, or a `std.Io.Writer`.
 fn encodeInto(out: anytype, bytes: []const u8, options: EncodeOptions) !void {
-    if (!@inComptime()) return bridge.stream(out, bytes, bridge.hexEncode(options), c.fxe_hex_encode_writer);
+    if (!@inComptime()) {
+        const opts = bridge.hexEncode(options);
+        // A slice is filled by the C encoder in one call; a writer gets the
+        // output in pieces from a scratch buffer, not a call per character.
+        if (@TypeOf(out.*) == sink.Buffer) return bridge.encodeStatus(c.fxe_hex_encode, out, bytes, &opts);
+        if (@TypeOf(out) == *std.Io.Writer) return encodePieces(out, bytes, options, &opts);
+        return bridge.stream(out, bytes, opts, c.fxe_hex_encode_writer);
+    }
     const digits = options.case.digits();
     for (bytes, 0..) |byte, i| {
         if (i != 0) try out.writeAll(options.separator);
@@ -433,6 +456,23 @@ test "encodeWriter matches encode" {
 
     var buf: [32]u8 = undefined;
     try testing.expectEqualStrings(try encode(&buf, "hello", .{ .separator = " " }), w.buffered());
+}
+
+test "encodeWriter matches encode across runs" {
+    var bytes: [5000]u8 = undefined;
+    var prng = std.Random.DefaultPrng.init(0x4e4_0001);
+    prng.random().bytes(&bytes);
+    for ([_][]const u8{ "", ":", "--" }) |separator| {
+        for ([_]usize{ 0, 1, 1364, 1365, 2047, 2048, 2049, 5000 }) |n| {
+            const options: EncodeOptions = .{ .case = if (n % 2 == 0) .upper else .lower, .separator = separator };
+            const expected = try encodeAlloc(testing.allocator, bytes[0..n], options);
+            defer testing.allocator.free(expected);
+            var allocating: std.Io.Writer.Allocating = .init(testing.allocator);
+            defer allocating.deinit();
+            try encodeWriter(&allocating.writer, bytes[0..n], options);
+            try testing.expectEqualStrings(expected, allocating.written());
+        }
+    }
 }
 
 test "dump" {

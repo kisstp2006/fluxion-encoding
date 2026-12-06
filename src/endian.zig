@@ -104,7 +104,7 @@ pub fn swap(value: anytype) @TypeOf(value) {
     if (!@inComptime()) {
         var raw: [sizeOf(T)]u8 = undefined;
         std.mem.writeInt(Bits(T), &raw, toBits(T, value), .little);
-        if (c.fxe_endian_swap(&raw, raw.len) != 0) unreachable;
+        if (bridge.word.fxe_endian_swap(&raw, raw.len) != 0) unreachable;
         return fromBits(T, std.mem.readInt(Bits(T), &raw, .little));
     }
     return fromBits(T, @byteSwap(toBits(T, value)));
@@ -135,7 +135,7 @@ pub fn swapSlice(comptime T: type, values: []T) void {
 pub fn read(comptime T: type, bytes: *const [sizeOf(T)]u8, order: Endian) T {
     if (!@inComptime()) {
         var raw: [sizeOf(T)]u8 = undefined;
-        if (c.fxe_endian_read(&raw, raw.len, bytes, bytes.len, 0, @intFromBool(order == .big)) != 0) unreachable;
+        if (bridge.word.fxe_endian_read(&raw, raw.len, bytes, bytes.len, 0, @intFromBool(order == .big)) != 0) unreachable;
         return fromBits(T, std.mem.readInt(Bits(T), &raw, .little));
     }
     return fromBits(T, std.mem.readInt(Bits(T), bytes, order));
@@ -146,7 +146,7 @@ pub fn write(comptime T: type, out: *[sizeOf(T)]u8, value: T, order: Endian) voi
     if (!@inComptime()) {
         var raw: [sizeOf(T)]u8 = undefined;
         std.mem.writeInt(Bits(T), &raw, toBits(T, value), .little);
-        if (c.fxe_endian_write(out, out.len, 0, &raw, raw.len, @intFromBool(order == .big)) != 0) unreachable;
+        if (bridge.word.fxe_endian_write(out, out.len, 0, &raw, raw.len, @intFromBool(order == .big)) != 0) unreachable;
         return;
     }
     std.mem.writeInt(Bits(T), out, toBits(T, value), order);

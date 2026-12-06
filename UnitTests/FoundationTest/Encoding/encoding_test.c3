@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: CC0-1.0
 // The C3 module against the encodings the Zig and C tests pin, and rows of
-// tests/fixtures/legacy_quantize.bin. Run with
+// Data/UnitTests/Encoding/legacy_quantize.bin. Run with
 // `zig build test-c3 -Dc3c=<path to c3c>`.
 module fluxion::foundation::encoding::tests;
 import fluxion::foundation::encoding;
@@ -128,7 +128,7 @@ macro float f(uint bits) => bitcast(bits, float);
 
 fn void quantizers() @test
 {
-	// Rows 5 and 777 of tests/fixtures/legacy_quantize.bin.
+	// Rows 5 and 777 of Data/UnitTests/Encoding/legacy_quantize.bin.
 	float value = f(0x3ED692F1);
 	float[4] v = { f(0xBFFB052E), f(0xBECD9D30), f(0xBFDDA808), f(0xBF12285B) };
 	assert(encoding::range_encode(-2, 2, 7, value)!! == 77);

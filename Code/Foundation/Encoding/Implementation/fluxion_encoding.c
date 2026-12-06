@@ -54,7 +54,7 @@ static int b64_encode_slow(sink *s,const uint8_t *p,size_t n,const fx_encoding_b
 }
 static const char b64_standard[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 static const char b64_url[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-/* Generated lookup tables for the whole-group loops (tools/generate_tables.py). */
+/* Generated lookup tables for the whole-group loops (Tools/generate_tables.py). */
 #include "encoding_tables.inc"
 /* Whole groups, three bytes to four characters, straight into d: two
  * characters per table entry, twelve bits at a time. */

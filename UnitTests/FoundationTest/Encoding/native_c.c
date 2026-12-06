@@ -55,7 +55,7 @@ static void integers(void) {
 static uint32_t u32(const uint8_t *p) { return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24; }
 static float f32(const uint8_t *p) { uint32_t raw=u32(p);float f;memcpy(&f,&raw,4);return f; }
 static void quantizers(void) {
-    FILE *file=fopen("tests/fixtures/legacy_quantize.bin","rb");FX_REQUIRE(file);uint8_t header[4];FX_REQUIRE(fread(header,1,4,file)==4&&!memcmp(header,"FXEQ",4));
+    FILE *file=fopen("Data/UnitTests/Encoding/legacy_quantize.bin","rb");FX_REQUIRE(file);uint8_t header[4];FX_REQUIRE(fread(header,1,4,file)==4&&!memcmp(header,"FXEQ",4));
     for(size_t i=0;i<1024;++i) {
         uint8_t row[56];FX_REQUIRE(fread(row,1,sizeof row,file)==sizeof row);uint32_t bits=u32(row),r,n[2],q[4];float v[4];for(size_t k=0;k<4;++k)v[k]=f32(row+8+4*k);
         FX_REQUIRE(!fx_encoding_range_encode(-2,2,bits,f32(row+4),&r));FX_REQUIRE(r==u32(row+24));FX_REQUIRE(!fx_encoding_angle_encode(bits,f32(row+4),&r));FX_REQUIRE(r==u32(row+28));

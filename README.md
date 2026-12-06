@@ -365,12 +365,14 @@ const payload = try r.take(u32);    // 0xDEADBEEF
 | Where | What |
 | --- | --- |
 | `Code/Foundation/Encoding/` | The public C header (`fluxion_encoding.h`) and its C++ wrapper. |
-| `Code/Foundation/Encoding/Implementation/` | The C core, and what it takes from a C library where there is none (`freestanding/`). |
+| `Code/Foundation/Encoding/Implementation/` | The C core. Where there is no C library, it takes that library's headers from fluxion-foundation. |
 | `Code/Foundation/Encoding/Platform/Web/` | The allocator the WebAssembly build exports. |
 | `Code/Foundation/Encoding/C3/` | The C3 module. |
 | `Code/Foundation/Encoding/Managed/` | The C# binding (`Fluxion.Encoding`). |
 | `UnitTests/FoundationTest/Encoding/` | The C, C++, WebAssembly, C3 and C# tests. |
-| `src/`, `tests/` | The Zig API over the C core, and its tests and fixtures. |
+| `src/`, `tests/` | The Zig API over the C core, and its tests. |
+| `Tools/` | The build's helper scripts and generators, and the benchmark (`Tools/Bench/`, `zig build bench`). |
+| `Data/` | The examples (`Data/Samples/`) and the tests' fixed inputs (`Data/UnitTests/Encoding/`). |
 
 ## From C3
 

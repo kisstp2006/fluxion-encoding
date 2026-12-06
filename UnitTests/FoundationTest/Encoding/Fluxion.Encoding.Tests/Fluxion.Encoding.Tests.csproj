@@ -2,5 +2,5 @@
   <!-- What a project under Managed/ gets from its Directory.Build.targets. -->
   <Import Project="../../../../Code/Foundation/Encoding/Managed/Directory.Build.targets" />
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../../../Code/Foundation/Encoding/Managed/Fluxion.Encoding/Fluxion.Encoding.csproj"/><None Include="../../../../tests/fixtures/legacy_quantize.bin" Link="legacy_quantize.bin" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../../Code/Foundation/Encoding/Managed/Fluxion.Encoding/Fluxion.Encoding.csproj"/><None Include="../../../../Data/UnitTests/Encoding/legacy_quantize.bin" Link="legacy_quantize.bin" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
 </Project>

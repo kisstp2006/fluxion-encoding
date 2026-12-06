@@ -47,7 +47,7 @@ test "wide and narrow integers share the C implementation" {
     try t.expectEqual(@as(usize, 1), try e.varint.encode(i7, &out, -1));
 }
 test "quantization matches the original frozen wire format" {
-    const data = @embedFile("fixtures/legacy_quantize.bin");
+    const data = @embedFile("legacy_quantize.bin");
     var r = e.read(data, .little);
     try r.expectBytes("FXEQ");
     for (0..1024) |_| {

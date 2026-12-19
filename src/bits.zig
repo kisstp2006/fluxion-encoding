@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Bit-level packing: fields that are not a whole number of bytes wide.
 //!

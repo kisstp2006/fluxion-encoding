@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 pub const api = @import("c_api");
 /// The word-sized routines the header defines inline (endian, zigzag, 64-bit
 /// varints, bit fields). An optimised build calls the translated copy, which

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 <*
  Fluxion Encoding for C3: Base64, hex, varints, bit fields, byte order and
  quantizers, through the C core (../fluxion_encoding.h). Link the

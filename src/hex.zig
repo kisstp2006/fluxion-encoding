@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Hexadecimal: two characters per byte, and a hex dump for looking at
 //! binary with your own eyes.

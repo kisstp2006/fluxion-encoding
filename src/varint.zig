@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Variable-length integers: seven bits of payload per byte, with the top bit
 //! saying whether another byte follows.

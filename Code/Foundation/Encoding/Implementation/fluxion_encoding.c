@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: CC0-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /* Also emits every header-inline function as an exported symbol. */
 #define FX_ENCODING_EXPORT_INLINE
 #include "fluxion_encoding.h"
